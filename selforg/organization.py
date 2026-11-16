@@ -65,7 +65,7 @@ class Organization:
                 return "centralized organization: ask the coordinator to plan, assign, change work or deliver the goal"
             if action == "claim_task":
                 if is_coordinator and task["kind"] == "execute":
-                    return "centralized organization: delegate execution; the coordinator plans and supervises"
+                    return ("centralized organization: delegate execution; the coordinator plans and supervises. Submit the plan first, then spawn a worker with task_id=<id> or send a task-scoped request; do not claim execute.")
                 if not is_coordinator:
                     if task["kind"] == "plan":
                         return "centralized organization: global planning belongs to the coordinator"

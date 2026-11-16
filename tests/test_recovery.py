@@ -100,6 +100,25 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         hint = recovery_hint(self.store.snapshot())
         self.assertIn("submit_goal", hint)
 
+    def test_centralized_recovery_points_to_plan_then_assignment(self):
+        store = Store(Path(self.tmp.name) / "central")
+        store.initialize("goal", "acceptance", organization="centralized")
+        (store.root / "input").mkdir()
+        store.seed_agents([{"id": "agent-1", "backend_profile": "default"}], max_agents=3,
+                          organization="centralized")
+        execute = store.create_task(
+            "agent-1", key="exec", title="Exec", description="d", acceptance="a", kind="execute")
+        hint = recovery_hint(store.snapshot())
+        self.assertIn("plan", hint)
+        plan = store.create_task(
+            "agent-1", key="plan", title="Plan", description="d", acceptance="a", kind="plan")
+        store.activate_skill("agent-1", "plan")
+        claim = store.claim("agent-1", plan["id"])
+        store.submit("agent-1", plan["id"], claim["lease"], "plan text", "plan", ["input"])
+        hint = recovery_hint(store.snapshot())
+        self.assertIn(execute["id"], hint)
+        self.assertIn("spawn a worker", hint.lower())
+
     def test_config_accepts_disabling_and_rejects_negative_recovery(self):
         path = Path(self.tmp.name) / "config.toml"
         path.write_text(DEFAULT_CONFIG.replace("max_stall_recoveries = 2", "max_stall_recoveries = 0"))

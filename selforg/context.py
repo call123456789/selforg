@@ -57,6 +57,8 @@ class AgentContext:
             self._source(key, dict(outcome))
             outcome.pop("content")
             outcome["content_source"] = key
+        if isinstance(args.get("content"), (dict, list)):
+            args["content"] = json.dumps(args["content"], ensure_ascii=False)
         if isinstance(args.get("content"), str):
             content = args.pop("content")
             # Only a successful write/submit yields a path-like source key. A

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from selforg.backends import Reply
+from selforg.backends import Reply, ReplyParseError
 from selforg.runtime import Runner, Toolset
 from selforg.store import Conflict, Store
 
@@ -64,3 +64,38 @@ class RuntimeRegressionTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InvalidReplyRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "run"
+        self.store = Store(self.root)
+        self.store.initialize("goal", "acceptance")
+        (self.root / "input").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    async def test_invalid_action_reply_is_retried_without_becoming_backend_outage(self):
+        class BadThenGood:
+            calls = 0
+
+            async def decide(self, prompt, workspace):
+                self.calls += 1
+                if self.calls == 1:
+                    raise ReplyParseError("backend JSON must contain action:string and arguments:object")
+                return Reply("submit_goal", {"content": "answer", "summary": "done",
+                                             "evidence": ["public input"]})
+
+        backend = BadThenGood()
+        result = await Runner(self.store, {
+            "max_agents": 1, "max_decisions": 3, "max_seconds": 5,
+            "max_backend_failures": 1, "idle_recheck_seconds": .01,
+        }, {"agent-1": backend}).run()
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(backend.calls, 2)
+        with self.store.tx() as c:
+            kinds = [r[0] for r in c.execute("SELECT kind FROM events")]
+        self.assertIn("format_error", kinds)
+        self.assertNotIn("backend_error", kinds)

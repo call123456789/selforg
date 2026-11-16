@@ -44,10 +44,12 @@ def check(content, cases, complete=False):
             f'[["<exact context title>", 0]]}}}}.')
     answers, facts = data['answer'], data['sp']
     if not isinstance(answers, dict) or not isinstance(facts, dict) or not answers or set(answers) != set(facts):
+        example = json.dumps({"answer": {expected: "<answer string>"},
+                              "sp": {expected: [["<exact context title>", 0]]}})
         raise ValueError(
             f'answer and sp must be nonempty maps keyed by the requested task_id {expected}; '
-            f'received answer={_describe(answers)}, sp={_describe(facts)}. Do not use a bare answer string '
-            'or a bare sp array.')
+            f'received answer={_describe(answers)}, sp={_describe(facts)}. Expected exactly {example}. '
+            'Do not use a bare answer string or a bare sp array.')
     if not set(answers) <= cases.keys():
         raise ValueError(f'Unknown task IDs; expected exactly {expected} for this run.')
     if complete and set(answers) != cases.keys():

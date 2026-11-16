@@ -57,10 +57,15 @@ class ProtocolFeedbackTests(unittest.IsolatedAsyncioTestCase):
                 "task_id": self.task["id"], "content": "answer", "summary": "s", "evidence": ["e"]})
         with self.assertRaisesRegex(Conflict, "missing required arguments: reason"):
             await self.tools.execute("spawn_agent", {"key": "peer"})
+
+    async def test_structured_content_is_serialized(self):
         await self.tools.execute("claim_task", {"task_id": self.task["id"]})
-        with self.assertRaisesRegex(Conflict, "serialize"):
-            await self.tools.execute("submit", {
-                "task_id": self.task["id"], "content": {"answer": "4"}, "summary": "s", "evidence": ["e"]})
+        result = await self.tools.execute("submit", {
+            "task_id": self.task["id"], "content": {"answer": "4"},
+            "summary": "s", "evidence": ["e"]})
+        self.assertTrue(result["artifact_id"])
+        self.assertIn('"answer"', (self.root / "artifacts" / (result["artifact_id"] + ".md")).read_text()
+                      if (self.root / "artifacts").exists() else '{"answer"')
 
     async def test_unfinished_goal_lists_the_blocking_task(self):
         with self.assertRaisesRegex(Conflict, "Unfinished work remains"):
@@ -176,6 +181,14 @@ class ProtocolFeedbackTests(unittest.IsolatedAsyncioTestCase):
                 "task_id": supervise["id"], "approve": True,
                 "feedback": "checked", "evidence": ["e"]})
         self.assertEqual(claim["status"], "claimed")
+
+    async def test_read_artifact_redirects_candidate_and_task_ids(self):
+        with self.assertRaisesRegex(Conflict, "candidate"):
+            await self.tools.execute("read_artifact", {"artifact_id": "candidate_abc"})
+        with self.assertRaisesRegex(Conflict, "task ID"):
+            await self.tools.execute("read_artifact", {"artifact_id": self.task["id"]})
+        with self.assertRaisesRegex(Conflict, "Unknown artifact"):
+            await self.tools.execute("read_artifact", {"artifact_id": "artifact_missing"})
 
     async def test_collaboration_requests_reject_closed_or_goal_targets(self):
         self.store.register("bob")

@@ -13,7 +13,7 @@ import time
 
 from .protocol import FIELDS, RULES, TOOLS
 from .store import Conflict, Store
-from .backends import build_backend
+from .backends import ReplyParseError, build_backend
 from .context import AgentContext
 from .validation import validate
 from .organization import MODES
@@ -124,6 +124,26 @@ def recovery_hint(snapshot):
 
     def label(task):
         return f"{task['id']} ({task['kind']})"
+
+    organization = snapshot.get("organization") or {}
+    if organization.get("mode") == "centralized" and organization.get("coordinator_id"):
+        coordinator = organization["coordinator_id"]
+        plans = [t for t in tasks if t["kind"] == "plan" and t["status"] != "cancelled"]
+        planned = any(t["status"] == "done" and any(
+            c["task_id"] == t["id"] and c["author"] == coordinator for c in snapshot["candidates"])
+            for t in plans)
+        if not planned:
+            if not plans:
+                return ("Centralized coordinator: no plan artifact exists. Create a plan task, claim it, "
+                        "submit the plan, then assign execution; workers must wait for the plan.")
+            return ("Centralized coordinator: submit the existing plan task before delivery; workers cannot "
+                    "claim execute work until the plan is submitted.")
+        ready_execute = [t for t in tasks if t["kind"] == "execute" and t["status"] == "ready"]
+        if ready_execute and not any(t["kind"] == "supervise" and t["status"] in {"ready", "claimed"}
+                                    for t in tasks):
+            ids = ", ".join(label(t) for t in ready_execute[:4])
+            return (f"Centralized coordinator: assign ready execute task(s) {ids}. Spawn a worker with "
+                    "task_id=<id> or send a task-scoped request; do not claim execute yourself.")
 
     reviews = [t for t in tasks if t["status"] == "ready" and t.get("review_candidate_id")]
     if reviews:
@@ -344,6 +364,10 @@ class Toolset:
         validate_arguments(action, args)
         s, a = self.store, self.agent
         args = dict(args)
+        if action in {"submit", "submit_goal"} and isinstance(args.get("content"), (dict, list)):
+            # Models frequently emit a JSON object instead of its serialized
+            # text. The structure is still their deliverable; serialize it.
+            args["content"] = json.dumps(args["content"], ensure_ascii=False)
         if action in {"submit", "review", "progress", "release_task", "block_task"} and "lease" not in args:
             snap = s.snapshot(a)
             task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == args.get("task_id")), None)
@@ -415,7 +439,29 @@ class Toolset:
         if action == "ack_messages":
             return s.ack(a, **args)
         if action == "read_artifact":
-            return s.read_artifact(a, **args)
+            artifact_id = args["artifact_id"]
+            if isinstance(artifact_id, str) and artifact_id.startswith(("candidate_", "task_", "goal")):
+                snap = s.snapshot(a)
+                if artifact_id.startswith("candidate_"):
+                    candidate = next((c for c in snap["candidates"] if c["id"] == artifact_id), None)
+                    if candidate:
+                        raise Conflict(f"{artifact_id} is a candidate ID; read its artifact "
+                                        f"{candidate['artifact_id']} with read_artifact.")
+                    raise Conflict(f"Unknown candidate {artifact_id!r}; use get_task/list_tasks to find the "
+                                   "candidate and its artifact_* ID.")
+                task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == artifact_id), None)
+                if task:
+                    candidate = next((c for c in snap["candidates"] if c["id"] == task.get("result_id")), None)
+                    hint = f"; its candidate artifact is {candidate['artifact_id']}" if candidate else ""
+                    raise Conflict(f"{artifact_id} is a task ID, not an artifact; use get_task to inspect it"
+                                  f"{hint}, then call read_artifact with the artifact_* ID.")
+            try:
+                return s.read_artifact(a, **args)
+            except Conflict as exc:
+                if str(exc) == "Unknown artifact":
+                    raise Conflict(f"Unknown artifact {artifact_id!r}. Artifact IDs look like artifact_*; "
+                                   "use get_task/list_tasks to find candidate artifact IDs.") from exc
+                raise
         if action in {"submit", "submit_goal"}:
             task_id = args.get("task_id", "goal")
             snap = s.snapshot(a)
@@ -595,7 +641,8 @@ class Runner:
         async with self.changed:
             self.changed.notify_all()
 
-    EXCLUDED_EVENTS = ("decision", "action_result", "backend_error", "skill_loaded", "runner_stopped")
+    EXCLUDED_EVENTS = ("decision", "action_result", "backend_error", "format_error",
+                       "skill_loaded", "runner_stopped")
 
     def state_version(self, *, include_recovery=False):
         excluded = self.EXCLUDED_EVENTS + (() if include_recovery else ("stall_recovery",))
@@ -666,6 +713,7 @@ class Runner:
                         spawn=lambda **arguments: self.spawn_agent(agent, **arguments))
         heart = asyncio.create_task(self.heartbeat(agent))
         failures = 0
+        format_failures = 0
         try:
             while not self.stop.is_set():
                 observed_version = self.state_version(include_recovery=True)
@@ -684,6 +732,7 @@ class Runner:
                     prompt = build_prompt(self.store, agent)
                     reply = await backend.decide(prompt, tools.workspace)
                     self.store.record_usage(agent, reply.usage)
+                    format_failures = 0
                     self.store.log(agent, "decision", {"action": reply.action, "reason": reply.reason[:1000],
                         "arguments": {k: v for k, v in reply.arguments.items() if k != "content"}})
                     try:
@@ -702,6 +751,27 @@ class Runner:
                         # Compare to the state observed BEFORE model inference: a
                         # message arriving while the model chose wait must wake it.
                         await self.wait_for_change(observed_version)
+                except ReplyParseError as exc:
+                    # Invalid model output is a protocol error, not a dead backend:
+                    # feed it back and retry with a fresh decision.
+                    format_failures += 1
+                    error = f"{type(exc).__name__}: {str(exc)[:1000]}"
+                    self.store.log(agent, "format_error", {"error": error, "attempt": format_failures})
+                    self.store.agent_state(agent, "error", error)
+                    AgentContext(self.store, agent).record("format_error", {}, "", {
+                        "error": error,
+                        "retry_with_fresh_state": True,
+                        "instruction": ("Your previous reply was not a valid harness action. Return exactly "
+                                        "ONE JSON object with action:string and arguments:object, without "
+                                        "markdown; action must be a name from AVAILABLE ACTIONS."),
+                    })
+                    if format_failures >= self.config.get("max_format_failures", 8):
+                        for task in self.store.snapshot(agent)["mine"]:
+                            with suppress(Conflict):
+                                self.store.release(agent, task["id"], task["lease"],
+                                                   "Repeated invalid action replies from backend")
+                        return
+                    await asyncio.sleep(min(1 + format_failures, 5))
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:

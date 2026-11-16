@@ -15,6 +15,10 @@ SYSTEM_PROMPT = ("You are an autonomous peer in a task-neutral multi-agent harne
 class BackendError(Exception):
     """Safe-to-display backend failure; never includes process stderr."""
 
+
+class ReplyParseError(BackendError):
+    """Model reply is not a valid action; recoverable with protocol feedback."""
+
 @dataclass
 class Reply:
     action: str
@@ -28,9 +32,9 @@ def parse_reply(text: str) -> Reply:
     fence = re.fullmatch(r"```(?:json)?\s*\n?(.*?)\n?```", text, re.S | re.I)
     if fence: text = fence.group(1).strip()
     try: obj = json.loads(text)
-    except (json.JSONDecodeError, TypeError) as exc: raise BackendError("backend did not return a single JSON object") from exc
+    except (json.JSONDecodeError, TypeError) as exc: raise ReplyParseError("backend did not return a single JSON object") from exc
     if not isinstance(obj, dict) or not isinstance(obj.get("action"), str) or not obj["action"] or len(obj["action"]) > 128 or not isinstance(obj.get("arguments"), dict) or not isinstance(obj.get("reason", ""), str):
-        raise BackendError("backend JSON must contain action:string and arguments:object")
+        raise ReplyParseError("backend JSON must contain action:string and arguments:object")
     return Reply(obj["action"], obj["arguments"], obj.get("reason", ""))
 
 def _normalize_usage(kind, usage):
