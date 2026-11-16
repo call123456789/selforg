@@ -1,0 +1,21 @@
+# Bounded live smoke-test config for ten-case benchmark runs.
+[run]
+workers = 1
+max_agents = 3
+max_decisions = 35
+max_seconds = 900
+max_tokens = 60000
+max_tasks = 30
+lease_seconds = 120
+idle_recheck_seconds = 5
+stall_seconds = 180
+protect_hidden_answers = true
+
+[backend]
+type = "pi"
+timeout_seconds = 180
+
+[tools]
+allow_commands = false
+allowed_commands = []
+command_timeout_seconds = 30

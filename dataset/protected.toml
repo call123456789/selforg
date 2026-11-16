@@ -1,0 +1,33 @@
+# Use this config for benchmark runs. Change only the backend/profile choices as needed.
+[run]
+workers = 1
+max_agents = 8
+max_decisions = 1000
+max_seconds = 7200
+max_tokens = 0
+max_tasks = 1000
+lease_seconds = 120
+idle_recheck_seconds = 5
+stall_seconds = 600
+protect_hidden_answers = true
+
+[backend]
+type = "pi"
+timeout_seconds = 180
+
+[backend_profiles.pi]
+type = "pi"
+timeout_seconds = 180
+
+[backend_profiles.claude]
+type = "claude"
+timeout_seconds = 180
+
+[backend_profiles.codex]
+type = "codex"
+timeout_seconds = 180
+
+[tools]
+allow_commands = false
+allowed_commands = []
+command_timeout_seconds = 60

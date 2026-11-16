@@ -1,0 +1,20 @@
+[run]
+workers = 1
+max_agents = 3
+max_decisions = 100
+max_seconds = 1200
+max_tokens = 300000
+max_tasks = 20
+lease_seconds = 120
+idle_recheck_seconds = 5
+stall_seconds = 180
+protect_hidden_answers = true
+
+[backend]
+type = "pi"
+model = "shusheng/Agents-A1"
+timeout_seconds = 180
+
+[tools]
+allow_commands = false
+allowed_commands = []

@@ -1,0 +1,27 @@
+# One initial worker; any worker may spawn peers using these named profiles.
+[run]
+workers = 1
+max_agents = 8
+max_decisions = 240
+max_seconds = 1800
+max_tasks = 60
+lease_seconds = 120
+idle_recheck_seconds = 5
+stall_seconds = 300
+
+[backend]
+type = "pi"
+timeout_seconds = 180
+
+[backend_profiles.claude]
+type = "claude"
+timeout_seconds = 180
+
+[backend_profiles.pi]
+type = "pi"
+timeout_seconds = 180
+# model = "your-configured-pi-model"
+
+[tools]
+allow_commands = false
+allowed_commands = []
