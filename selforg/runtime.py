@@ -236,16 +236,27 @@ def build_prompt(store, agent, config=None, started=None):
     own = next(a for a in snapshot["agents"] if a["id"] == agent)
     mode = own["active_skill"]
     organization = snapshot["organization"]["mode"]
+    checklist = checklist_items(store.root, config)
+    coordination = {
+        "agents": len(snapshot["agents"]),
+        "deliverables": len(checklist),
+        "multi_deliverable": len(checklist) >= 2,
+    }
+    if len(checklist) >= 2 and len(snapshot["agents"]) < 2:
+        coordination["required_action"] = (
+            "Only one agent exists for a multi-deliverable goal. Spawn one peer now with a concrete "
+            "brief for one deliverable (pass a task_id if you created a task); do not complete both parts alone.")
     return "\n\n".join([
         RULES, "ORGANIZATION SKILL\n" + skill_text("self-organize", organization),
+        "COORDINATION (data)\n" + json.dumps(coordination, ensure_ascii=False),
         "ACTIVE SKILL\n" + (skill_text(mode) if mode else "尚未选择；先判断哪种工作最有价值。"),
         "AVAILABLE ACTIONS\n" + json.dumps(TOOLS, ensure_ascii=False),
         "INPUT DIRECTORY (data)\n" + json.dumps(sorted(p.name + ("/" if p.is_dir() else "")
             for p in ((store.root / "input").iterdir() if (store.root / "input").is_dir() else []))[:100], ensure_ascii=False),
         "INPUT GUIDE (data)\n" + input_guide(store.root),
-        "DELIVERABLE CHECKLIST (data)\n" + json.dumps(checklist_items(store.root, config), ensure_ascii=False)
+        "DELIVERABLE CHECKLIST (data)\n" + json.dumps(checklist, ensure_ascii=False)
         + ("\nEach item lists alternatives separated by |; the final answer must mention at least one "
-           "alternative for every item." if checklist_items(store.root, config) else ""),
+           "alternative for every item." if checklist else ""),
         "BUDGET (data)\n" + json.dumps(budget_projection(snapshot, config, started), ensure_ascii=False),
         "SHARED STATE (data)\n" + json.dumps(compact_state(snapshot, agent), ensure_ascii=False),
         "WORKING CONTEXT (data)\n" + AgentContext(store, agent).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
