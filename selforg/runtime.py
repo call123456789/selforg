@@ -185,7 +185,53 @@ def recovery_hint(snapshot):
     return None
 
 
-def build_prompt(store, agent):
+def checklist_items(root, config):
+    """Read the operator's required-deliverable checklist, if configured."""
+    relative = config.get("checklist_file") if isinstance(config, dict) else None
+    if not isinstance(relative, str) or not relative.startswith("input/"):
+        return []
+    path = root / relative
+    if not path.is_file() or path.is_symlink():
+        return []
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(value, list):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()][:12]
+
+
+def missing_checklist(items, content):
+    """Return checklist items that the submitted text does not mention.
+
+    An item may list synonyms separated by ``|``; any synonym is enough.
+    """
+    text = (content or "").lower()
+    missing = []
+    for item in items:
+        alternatives = [part.strip().lower() for part in item.split("|") if part.strip()]
+        if alternatives and not any(part in text for part in alternatives):
+            missing.append(item)
+    return missing
+
+
+def budget_projection(snapshot, config, started):
+    elapsed = max(0.0, time.monotonic() - started) if started is not None else 0.0
+    max_seconds = float(config.get("max_seconds", 1800))
+    return {
+        "elapsed_seconds": round(elapsed),
+        "remaining_seconds": round(max(0.0, max_seconds - elapsed)),
+        "decisions_used": snapshot.get("decisions"),
+        "max_decisions": config.get("max_decisions"),
+        "rule": ("When less than 25% of the wall-clock budget remains, stop exploring and submit the "
+                 "best complete answer. Every deliverable-checklist item must appear explicitly in the "
+                 "final submit_goal content; an unsubmitted goal scores zero."),
+    }
+
+
+def build_prompt(store, agent, config=None, started=None):
+    config = config or {}
     snapshot = store.snapshot(agent)
     own = next(a for a in snapshot["agents"] if a["id"] == agent)
     mode = own["active_skill"]
@@ -197,6 +243,10 @@ def build_prompt(store, agent):
         "INPUT DIRECTORY (data)\n" + json.dumps(sorted(p.name + ("/" if p.is_dir() else "")
             for p in ((store.root / "input").iterdir() if (store.root / "input").is_dir() else []))[:100], ensure_ascii=False),
         "INPUT GUIDE (data)\n" + input_guide(store.root),
+        "DELIVERABLE CHECKLIST (data)\n" + json.dumps(checklist_items(store.root, config), ensure_ascii=False)
+        + ("\nEach item lists alternatives separated by |; the final answer must mention at least one "
+           "alternative for every item." if checklist_items(store.root, config) else ""),
+        "BUDGET (data)\n" + json.dumps(budget_projection(snapshot, config, started), ensure_ascii=False),
         "SHARED STATE (data)\n" + json.dumps(compact_state(snapshot, agent), ensure_ascii=False),
         "WORKING CONTEXT (data)\n" + AgentContext(store, agent).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
     ])
@@ -474,6 +524,13 @@ class Toolset:
             task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == task_id), None)
             if task is None:
                 raise self._unknown_task(snap, task_id)
+            if action == "submit_goal":
+                missing = missing_checklist(checklist_items(s.root, self.config), args.get("content", ""))
+                if missing:
+                    raise Conflict("Goal submission is missing required deliverable item(s): "
+                                   + "; ".join(missing)
+                                   + ". Cover every checklist item explicitly in the final content, then "
+                                     "call submit_goal again. Do not submit a partial answer.")
             check = await validate(self.config.get("validation"), s.root, task, args.get("content", ""))
             if check:
                 args["evidence"] = [*args.get("evidence", []), "Operator acceptance check: " + check]
@@ -749,7 +806,7 @@ class Runner:
                     await self.notify()
                     return
                 try:
-                    prompt = build_prompt(self.store, agent)
+                    prompt = build_prompt(self.store, agent, self.config, self.started)
                     reply = await backend.decide(prompt, tools.workspace)
                     self.store.record_usage(agent, reply.usage)
                     format_failures = 0
@@ -815,12 +872,27 @@ class Runner:
             with suppress(asyncio.CancelledError):
                 await heart
 
+    async def deadline_warning(self):
+        """Nudge every peer once when only 20% of the wall-clock budget remains."""
+        budget = float(self.config.get("max_seconds", 1800))
+        await asyncio.sleep(max(1.0, budget * 0.8))
+        if self.stop.is_set():
+            return
+        if self.store.snapshot()["goal"]["status"] in {"done", "review"}:
+            return
+        self.store.recovery(
+            "DEADLINE: less than 20% of the wall-clock budget remains. Stop exploring or re-running "
+            "tools and call submit_goal now with the best complete answer. The deliverable checklist "
+            "rejects partial content, so include every required item explicitly.")
+        await self.notify()
+
     async def run(self):
         self.prepare_roster()
         self.store.set_status("running")
         for agent in self.backends:
             self.start_worker(agent)
         monitor = asyncio.create_task(self.watch_liveness())
+        deadline_task = asyncio.create_task(self.deadline_warning())
         stopping = asyncio.create_task(self.stop.wait())
         roster_update = None
         try:
@@ -849,6 +921,7 @@ class Runner:
             self.stop.set()
             await self.notify()
             monitor.cancel()
+            deadline_task.cancel()
             stopping.cancel()
             if roster_update is not None:
                 roster_update.cancel()

@@ -21,6 +21,7 @@ class AgentContext:
             # Old runs already persisted tool results, but not action arguments.
             for item in store.memory(agent):
                 self._record(item["action"], {}, "", item["result"])
+        self.state.setdefault("digest", [])
 
     def record(self, action, arguments, reason, result):
         self._record(action, arguments, reason, result)
@@ -43,6 +44,7 @@ class AgentContext:
 
     def _record(self, action, arguments, reason, result):
         args, outcome = dict(arguments), dict(result)
+        digest = self._digest_entry(action, dict(arguments), dict(result))
         turns = self.state["turns"]
         if action == "read_files" and isinstance(outcome.get("files"), list):
             indexed = []
@@ -82,6 +84,34 @@ class AgentContext:
         while len(turns) > HISTORY_TURNS or (len(turns) > 1 and len(json.dumps(turns, ensure_ascii=False)) > HISTORY_CHARS):
             turns.pop(0)
             self.state["omitted_turns"] += 1
+        digest_list = self.state.setdefault("digest", [])
+        digest_list.append(digest)
+        del digest_list[:-40]
+
+    @staticmethod
+    def _digest_text(value, limit=120):
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        return text[:limit]
+
+    def _digest_entry(self, action, args, outcome):
+        """A compact, bounded record of every action, older than ``turns``."""
+        target = ""
+        if action == "call_mcp_tool":
+            target = (f'{args.get("server", "?")}/{args.get("tool", "?")} '
+                      f'{self._digest_text(args.get("arguments"), 140)}')
+        elif action in {"read_file", "read_files", "write_file", "list_files"}:
+            target = self._digest_text(args.get("path") or args.get("paths") or "")
+        elif action in {"create_task", "claim_task", "submit", "get_task", "progress",
+                        "release_task", "block_task"}:
+            target = self._digest_text(args.get("task_id") or args.get("title") or "")
+        elif action == "submit_goal":
+            target = "goal"
+        elif action in {"read_skill", "search_notes", "list_tasks", "send_message"}:
+            target = self._digest_text(args.get("name") or args.get("query") or args.get("to") or "")
+        seq = int(self.state.get("digest_seq", 0)) + 1
+        self.state["digest_seq"] = seq
+        ok = not (isinstance(outcome, dict) and ("error" in outcome or outcome.get("ok") is False))
+        return {"n": seq, "action": action, "target": target, "ok": ok}
 
     def render(self, *, include_inputs=True):
         # Keep input bodies in durable storage, but do not resend them during
