@@ -1,0 +1,14 @@
+# A custom executable reads the entire prompt from stdin and writes ONE JSON
+# object to stdout: {"action":"wait","arguments":{"reason":"..."},"reason":"..."}
+# Use absolute executable/script paths because cwd is a private worker directory.
+[run]
+workers = 1
+max_agents = 8
+max_decisions = 100
+max_seconds = 600
+stall_seconds = 120
+
+[backend]
+type = "command"
+argv = ["/absolute/path/to/your-backend"]
+timeout_seconds = 120

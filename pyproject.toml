@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "selforg-harness"
+version = "0.1.0"
+description = "A small, task-neutral harness for self-organizing agent workers"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+selforg = "selforg.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["selforg*"]
+
+[tool.setuptools.package-data]
+selforg = ["skills/*/SKILL.md", "skills/organization/*/SKILL.md"]

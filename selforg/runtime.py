@@ -1,0 +1,873 @@
+"""Asynchronous peers. Scheduling resources is deterministic; selecting work is not."""
+from __future__ import annotations
+
+import asyncio
+from contextlib import contextmanager, suppress
+import difflib
+import fcntl
+import json
+import os
+from pathlib import Path
+import signal
+import time
+
+from .protocol import FIELDS, RULES, TOOLS
+from .mcp import McpTools, McpError
+from .store import Conflict, Store
+from .backends import ReplyParseError, build_backend
+from .context import AgentContext
+from .validation import validate
+from .organization import MODES
+
+
+SKILL_DIR = Path(__file__).parent / "skills"
+
+
+def audit_result(value):
+    """Logs keep result metadata; full source bodies live in durable context."""
+    if isinstance(value, dict):
+        return {key: audit_result(item) for key, item in value.items() if key != "content"}
+    if isinstance(value, list):
+        return [audit_result(item) for item in value]
+    return value
+
+
+def skill_text(name, organization="hybrid"):
+    if name not in {"self-organize", "plan", "coordinate", "supervise", "execute"}:
+        raise Conflict("Unknown skill")
+    if name == "self-organize":
+        if organization not in MODES:
+            raise Conflict("Unknown organization mode")
+        return (SKILL_DIR / "organization" / organization / "SKILL.md").read_text(encoding="utf-8")
+    return (SKILL_DIR / name / "SKILL.md").read_text(encoding="utf-8")
+
+
+@contextmanager
+def runner_lock(root):
+    """One scheduler per run; workers inside it are concurrent."""
+    with (Path(root) / "runner.lock").open("a+") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Conflict("Another runner already owns this run") from exc
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def compact_state(snapshot, agent):
+    """Explicitly bounded projections; complete data stays addressable via tools."""
+    def task_view(t):
+        return {k: (v[:800] if isinstance(v, str) else v) for k, v in t.items()
+                if k in {"id", "kind", "title", "status", "dependencies", "owner", "lease", "lease_until",
+                         "progress", "claimable", "result_id", "review_candidate_id", "parent_id", "task_key",
+                         "description", "acceptance"}}
+    tasks = snapshot["tasks"]
+    active = [t for t in tasks if t["status"] not in {"done", "cancelled"}]
+    done = [t for t in tasks if t["status"] in {"done", "cancelled"}]
+    mine = snapshot["mine"]
+    goal = snapshot["goal"]
+    messages = [{**m, "text": m["text"][:1500]} for m in snapshot["messages"][:20]]
+    candidates = [{k: v for k, v in c.items() if k != "evidence"} for c in snapshot["candidates"][-20:]]
+    return {"agent": agent, "status": snapshot["status"], "organization": snapshot["organization"],
+            "goal": {k: goal[k] for k in ("id", "title", "description", "acceptance", "status", "progress", "result_id")},
+            "tasks": [task_view(t) for t in active[:30] + done[-10:]],
+            "tasks_total": len(tasks), "tasks_truncated": len(active) > 30 or len(done) > 10,
+            "mine": mine, "candidates": candidates, "candidates_total": len(snapshot["candidates"]),
+            "notes": snapshot["notes"][:20], "messages": messages,
+            "messages_may_have_more": len(snapshot["messages"]) > 20,
+            "agents": [{k: a.get(k) for k in ("id", "status", "active_skill", "last_seen", "parent_id", "backend_profile", "task_id", "brief")} for a in snapshot["agents"]],
+            "agent_brief": next((a.get("brief", "") for a in snapshot["agents"] if a["id"] == agent), ""),
+            "capacity": snapshot["capacity"],
+            "recovery": snapshot.get("recovery"),
+            "relations": snapshot["relations"][-20:]}
+
+
+def input_guide(root):
+    path = root / "input" / "AGENT.md"
+    if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(root):
+        return ""
+    with path.open(encoding="utf-8") as stream:
+        return stream.read(8000)
+
+
+def validate_arguments(action, arguments):
+    """Reject malformed calls before Python signatures leak implementation errors."""
+    required, optional = FIELDS[action]
+    allowed = set(required) | set(optional)
+    if action in {"submit", "submit_goal"} and "content_source" in arguments:
+        raise Conflict("content_source is a legacy WORKING CONTEXT annotation; use content_ref (a composed:* "
+                       "draft), content (text), or content_path (a file under work/).")
+    unknown = sorted(set(arguments) - allowed)
+    if unknown:
+        hint = ""
+        if action in {"submit", "submit_goal"}:
+            hint = (" If the deliverable is JSON, serialize it into content as a string or save it under "
+                    "work/ and use content_path.")
+        raise Conflict(f"{action} does not accept: {', '.join(unknown)}. Accepted arguments: "
+                       f"{', '.join(sorted(allowed)) or '(none)'}.{hint}")
+    missing = [name for name in required if name not in arguments]
+    if missing:
+        raise Conflict(f"{action} is missing required arguments: {', '.join(missing)}. Accepted arguments: "
+                       f"{', '.join(sorted(allowed))}.")
+    if action in {"submit", "submit_goal"}:
+        deliverable = [name for name in ("content", "content_path", "content_ref") if name in arguments]
+        if len(deliverable) != 1:
+            raise Conflict(f"{action} needs exactly one of content (the deliverable text), content_path "
+                           "(a file you wrote under work/), or content_ref (a composed:* draft). summary and "
+                           "evidence are metadata, not the deliverable.")
+
+
+def recovery_hint(snapshot):
+    """A bounded, concrete reminder for stalled handoff/review/wait states."""
+    tasks = snapshot["tasks"]
+
+    def label(task):
+        return f"{task['id']} ({task['kind']})"
+
+    organization = snapshot.get("organization") or {}
+    if organization.get("mode") == "centralized" and organization.get("coordinator_id"):
+        coordinator = organization["coordinator_id"]
+        plans = [t for t in tasks if t["kind"] == "plan" and t["status"] != "cancelled"]
+        planned = any(t["status"] == "done" and any(
+            c["task_id"] == t["id"] and c["author"] == coordinator for c in snapshot["candidates"])
+            for t in plans)
+        if not planned:
+            if not plans:
+                return ("Centralized coordinator: no plan artifact exists. Create a plan task, claim it, "
+                        "submit the plan, then assign execution; workers must wait for the plan.")
+            return ("Centralized coordinator: submit the existing plan task before delivery; workers cannot "
+                    "claim execute work until the plan is submitted.")
+        ready_execute = [t for t in tasks if t["kind"] == "execute" and t["status"] == "ready"]
+        if ready_execute and not any(t["kind"] == "supervise" and t["status"] in {"ready", "claimed"}
+                                    for t in tasks):
+            ids = ", ".join(label(t) for t in ready_execute[:4])
+            return (f"Centralized coordinator: assign ready execute task(s) {ids}. Spawn a worker with "
+                    "task_id=<id> or send a task-scoped request; do not claim execute yourself.")
+
+    reviews = [t for t in tasks if t["status"] == "ready" and t.get("review_candidate_id")]
+    if reviews:
+        task = reviews[0]
+        candidate = next((c for c in snapshot["candidates"] if c["id"] == task["review_candidate_id"]), None)
+        artifact = f" artifact {candidate['artifact_id']}" if candidate else ""
+        return (f"Review task {task['id']} is ready for candidate {task['review_candidate_id']}{artifact}. "
+                "An eligible agent should claim_task that review task, read_artifact the exact artifact, "
+                "then call review(approve=..., feedback=..., evidence=[...]). If no eligible peer exists, "
+                "spawn or assign one. Waiting will not resolve it.")
+    blocked = [t for t in tasks if t["status"] == "blocked"]
+    if blocked:
+        details = "; ".join(f"{label(t)}: {t['progress'][:160]}" for t in blocked[:3])
+        return (f"Blocked work needs an explicit resolution: {details}. If the prerequisite is resolved, "
+                "call unblock_task; otherwise cancel it or create a bounded replacement.")
+    ready = [t for t in tasks if t["status"] == "ready" and not t.get("review_candidate_id")]
+    claimed = [t for t in tasks if t["status"] == "claimed"]
+    if ready or claimed:
+        parts = []
+        if claimed:
+            details = ", ".join(f"{label(t)} held by {t['owner']}" for t in claimed[:4])
+            parts.append(f"Claimed work has made no business progress: {details}. The holder should publish "
+                         "progress, submit, release_task, or block_task with a concrete reason.")
+        if ready:
+            details = ", ".join(label(t) for t in ready[:4])
+            parts.append(f"Ready work has no owner: {details}. Claim bounded work with claim_task, answer any "
+                         "pending task-scoped request with respond_message, coordinate an assignment, or cancel "
+                         "obsolete work.")
+        parts.append("Waiting will not progress it.")
+        return " ".join(parts)
+    if snapshot["goal"]["status"] == "ready" and (tasks or snapshot["candidates"]):
+        return ("All existing work is closed but the goal is not delivered. Call submit_goal with the "
+                "deliverable in content (or content_path), plus summary and evidence, now.")
+    if snapshot["goal"]["status"] == "ready":
+        return ("The goal is still undelivered and no work is in progress. If the result is ready, call "
+                "submit_goal now; otherwise create or claim bounded work and assign it. Waiting alone will "
+                "not advance the run.")
+    return None
+
+
+def build_prompt(store, agent):
+    snapshot = store.snapshot(agent)
+    own = next(a for a in snapshot["agents"] if a["id"] == agent)
+    mode = own["active_skill"]
+    organization = snapshot["organization"]["mode"]
+    return "\n\n".join([
+        RULES, "ORGANIZATION SKILL\n" + skill_text("self-organize", organization),
+        "ACTIVE SKILL\n" + (skill_text(mode) if mode else "尚未选择；先判断哪种工作最有价值。"),
+        "AVAILABLE ACTIONS\n" + json.dumps(TOOLS, ensure_ascii=False),
+        "INPUT DIRECTORY (data)\n" + json.dumps(sorted(p.name + ("/" if p.is_dir() else "")
+            for p in ((store.root / "input").iterdir() if (store.root / "input").is_dir() else []))[:100], ensure_ascii=False),
+        "INPUT GUIDE (data)\n" + input_guide(store.root),
+        "SHARED STATE (data)\n" + json.dumps(compact_state(snapshot, agent), ensure_ascii=False),
+        "WORKING CONTEXT (data)\n" + AgentContext(store, agent).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
+    ])
+
+
+class Toolset:
+    def __init__(self, store, agent, config, *, spawn=None):
+        self.store, self.agent, self.config = store, agent, config
+        self.spawn = spawn
+        # A shared workspace lets every agent act on one task directory (containers,
+        # repositories, databases). The default keeps private per-agent workspaces.
+        self.shared = bool(config.get("shared_workspace", False))
+        self.workspace = store.root / "work" / ("shared" if self.shared else agent)
+        if self.workspace.is_symlink() or self.workspace.parent.is_symlink():
+            raise Conflict("Worker directories must not be symbolic links")
+        self.workspace.mkdir(parents=True, exist_ok=True)
+        mcp_config = config.get("mcp") or {}
+        self.mcp = McpTools(mcp_config, store.root, self.workspace) if mcp_config.get("enabled") else None
+
+    def _path(self, path, *, write=False):
+        if not isinstance(path, str) or len(path) > 2000:
+            raise Conflict("path must be a relative path")
+        if not write and self._virtual_ref(path):
+            raise self._virtual_ref_error(path)
+        rel = Path(path)
+        if rel.is_absolute():
+            raise Conflict("Use input/<name> or work/<name>, not an absolute path")
+        roots = {"input": self.store.root / "input", "work": self.workspace}
+        parts = rel.parts
+        if not parts:
+            if write:
+                raise Conflict("Writes must use your private work/<name> path, for example write_file(path='work/answer.md', content=...)")
+            parts = ("input",)
+        elif parts[0] not in roots:
+            if write:
+                raise Conflict("Writes must use your private work/<name> path, for example write_file(path='work/answer.md', content=...)")
+            parts = ("input", *parts)
+        if write and parts[0] != "work":
+            raise Conflict("Writes must use your private work/<name> path, for example write_file(path='work/answer.md', content=...)")
+        raw_base = roots[parts[0]]
+        if raw_base.is_symlink() or raw_base.parent.is_symlink():
+            raise Conflict("Input and worker roots must not be symbolic links")
+        base = raw_base.resolve()
+        if not base.is_relative_to(self.store.root):
+            raise Conflict("Directory leaves the run workspace")
+        target = base.joinpath(*parts[1:]).resolve()
+        if not target.is_relative_to(base):
+            raise Conflict("Path leaves the permitted directory")
+        return target
+
+    def _logical_path(self, path):
+        if path.is_relative_to(self.workspace):
+            return "work/" + str(path.relative_to(self.workspace))
+        return str(path.relative_to(self.store.root))
+
+    def _virtual_ref(self, value):
+        """Return a matching working-context key without touching the filesystem."""
+        if not isinstance(value, str):
+            return None
+        if value.startswith(("draft:", "composed:", "action-record:", "artifact_")):
+            return value
+        sources = AgentContext(self.store, self.agent).state.get("sources", {})
+        # Only logical input/work source keys are path-like references. A bare
+        # filename must stay a filename even if an old failed write cached it.
+        if value in sources and value.startswith(("input/", "work/")):
+            return value
+        return None
+
+    @staticmethod
+    def _virtual_ref_error(value, *, field="path"):
+        return Conflict(
+            f"{field} {value!r} is a WORKING CONTEXT reference, not a file. Its text is already in "
+            "WORKING CONTEXT; do not pass it to read_file/list_files/content_path. To deliver a composed "
+            "draft, pass its content_ref (composed:*), or put the text in content, or write it under work/ "
+            "and pass content_path='work/<name>'.")
+
+    @staticmethod
+    def _review_task_for(snapshot, original):
+        result_id = original.get("result_id")
+        return next((t for t in snapshot["tasks"]
+                     if t.get("review_candidate_id") == result_id and t["status"] != "cancelled"), None)
+
+    def _unknown_task(self, snapshot, task_id):
+        if task_id == "goal":
+            return Conflict("The goal is not claimable. Deliver it with submit_goal(content=..., summary=..., "
+                            "evidence=[...]) once existing work is closed.")
+        if isinstance(task_id, str) and task_id.startswith("candidate_"):
+            return Conflict(f"{task_id!r} is a candidate ID, not a harness task. Inspect tasks with "
+                            "list_tasks/get_task; review takes the review task ID returned by "
+                            "submit(request_review=true).")
+        if isinstance(task_id, str) and task_id.startswith("artifact_"):
+            return Conflict(f"{task_id!r} is an artifact ID, not a harness task. Use read_artifact to read it; "
+                            "review takes the review task ID returned by submit(request_review=true).")
+        candidates = [snapshot["goal"], *snapshot["tasks"]]
+        by_key = next((t for t in candidates if t.get("task_key") == task_id), None)
+        if by_key:
+            return Conflict(f"Unknown task id {task_id!r}; task_key {task_id!r} belongs to {by_key['id']}. "
+                            "Pass that task id instead.")
+        known = ", ".join(t["id"] for t in snapshot["tasks"][:5])
+        suffix = f" Known work task ids include {known}." if known else " No work tasks exist yet."
+        return Conflict(f"Unknown task id {task_id!r}. Use harness task ids from list_tasks/get_task (task_...), "
+                        f"not an input dataset task_id, a task key, or 'goal'.{suffix} If the answer is ready, "
+                        "submit_goal can deliver directly.")
+
+    def _not_held(self, action, task, snapshot):
+        """Explain the exact state instead of collapsing every mismatch into a lease error."""
+        task_id, status = task["id"], task["status"]
+        if action == "review":
+            review_task = self._review_task_for(snapshot, task)
+            if task.get("review_candidate_id"):
+                if status == "done":
+                    return Conflict(f"Review task {task_id} is already resolved; inspect its result instead of "
+                                    "reviewing it again.")
+                return Conflict(f"Review task {task_id} is {status}, not held. Claim it with "
+                                f"claim_task(task_id='{task_id}'), read the exact candidate artifact, then review.")
+            if status == "review" and review_task:
+                return Conflict(f"{task_id} is the original work task awaiting review. review acts on the review "
+                                f"task {review_task['id']}; claim that id, read the exact artifact, and call review.")
+            if status == "done":
+                return Conflict(f"Work task {task_id} is already done; review only applies to a pending review "
+                                "task with review_candidate_id.")
+            return Conflict(f"{task_id} is not a review task (kind={task['kind']}, status={status}). review "
+                            "requires the review task id returned by submit(request_review=true); inspect "
+                            "get_task before retrying.")
+        if action == "submit":
+            review_task = self._review_task_for(snapshot, task)
+            if task.get("review_candidate_id"):
+                return Conflict(f"{task_id} is a review task; resolve it with "
+                                "review(approve=..., feedback=..., evidence=[...]), not submit.")
+            if status == "review" and review_task:
+                return Conflict(f"Work task {task_id} is already submitted and awaiting review in "
+                                f"{review_task['id']}; do not resubmit. Another eligible agent must claim "
+                                f"{review_task['id']} and review the exact artifact.")
+        if status == "review":
+            review_task = self._review_task_for(snapshot, task)
+            if review_task:
+                return Conflict(f"Work task {task_id} is awaiting review in {review_task['id']}; claim "
+                                f"{review_task['id']} to review the exact candidate, not the work task.")
+        if status == "done":
+            return Conflict(f"Task {task_id} is already done; no {action.replace('_', ' ')} is needed. Inspect "
+                            "its result, or create a bounded repair task if changes are required.")
+        if status == "ready":
+            return Conflict(f"You do not hold task {task_id} (status ready). Claim it with "
+                            f"claim_task(task_id='{task_id}') before calling {action}.")
+        if status == "blocked":
+            return Conflict(f"Task {task_id} is blocked: {task.get('progress', '')[:300]}. Resolve it with "
+                            "unblock_task before claiming or submitting.")
+        if status == "claimed":
+            return Conflict(f"Task {task_id} is claimed by {task.get('owner')}; wait for that owner to finish "
+                            "or release it, or coordinate with them.")
+        return Conflict(f"You do not hold task {task_id} (status {status}); refresh shared state and inspect "
+                        "the task contract before retrying.")
+
+    async def execute(self, action, args):
+        if not isinstance(args, dict):
+            raise Conflict("arguments must be a JSON object, for example {\"task_id\":\"task_...\"}")
+        if not isinstance(action, str) or action not in TOOLS:
+            if isinstance(action, str) and action in {"tool", "tools"}:
+                nested = args.get("tool") or args.get("name")
+                if not nested:
+                    nested = next((name for name in args if name in TOOLS), None)
+                if nested in TOOLS:
+                    raise Conflict(f"action must be the tool name itself, not {action!r}. Retry with "
+                                   f"{{\"action\":\"{nested}\",\"arguments\":...}} instead of wrapping it.")
+                raise Conflict('Invalid action "tool". Put a tool name from AVAILABLE ACTIONS directly in '
+                               '"action", for example {"action":"read_file","arguments":{"path":"case.json"}}.')
+            near = difflib.get_close_matches(action if isinstance(action, str) else "", list(TOOLS), n=3)
+            hint = f" Did you mean {', '.join(near)}?" if near else ""
+            raise Conflict(f"Unknown action {action!r}. Use a tool name from AVAILABLE ACTIONS directly in "
+                           f'"action"; do not wrap it inside arguments.{hint}')
+        validate_arguments(action, args)
+        s, a = self.store, self.agent
+        args = dict(args)
+        if action in {"submit", "submit_goal"} and isinstance(args.get("content"), (dict, list)):
+            # Models frequently emit a JSON object instead of its serialized
+            # text. The structure is still their deliverable; serialize it.
+            args["content"] = json.dumps(args["content"], ensure_ascii=False)
+        if action in {"submit", "review", "progress", "release_task", "block_task"} and "lease" not in args:
+            snap = s.snapshot(a)
+            task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == args.get("task_id")), None)
+            if task is None:
+                raise self._unknown_task(snap, args.get("task_id"))
+            held = next((t for t in snap["mine"] if t["id"] == task["id"]), None)
+            if held is None:
+                raise self._not_held(action, task, snap)
+            args["lease"] = held["lease"]
+        if action in {"submit", "submit_goal"} and "content_ref" in args:
+            ref = args.pop("content_ref")
+            if not isinstance(ref, str) or not ref.startswith(("composed:", "draft:")):
+                raise Conflict("content_ref must name a composed working-context draft (composed:*); use "
+                               "content_path for a work/ file or content for inline text.")
+            source = AgentContext(s, a).state.get("sources", {}).get(ref)
+            if not isinstance(source, dict) or not isinstance(source.get("content"), str):
+                raise Conflict(f"Composed draft {ref!r} is no longer cached in WORKING CONTEXT; resend the "
+                               "deliverable in content or write it to work/ and use content_path.")
+            args["content"] = source["content"]
+        if action in {"submit", "submit_goal"} and "content_path" in args:
+            raw = args.pop("content_path")
+            if self._virtual_ref(raw):
+                raise self._virtual_ref_error(raw, field="content_path")
+            if not isinstance(raw, str) or not raw.startswith("work/"):
+                raise Conflict("content_path must name a file you wrote under work/, for example "
+                               "content_path='work/answer.md'. Use content for inline deliverable text.")
+            try:
+                args["content"] = self._path(raw).read_text(encoding="utf-8")
+            except FileNotFoundError as exc:
+                raise Conflict(f"content_path {raw!r} does not exist. Call write_file(path={raw!r}, content=...) "
+                               "first, or send the deliverable in content.") from exc
+        if action == "spawn_agent":
+            if self.spawn is None:
+                raise Conflict("Agent creation requires an active runner")
+            return await self.spawn(**args)
+        if action == "read_skill":
+            skill_text(args["name"])  # Fail before recording a missing skill.
+            s.activate_skill(a, args["name"])
+            return {"name": args["name"], "loaded": True, "delivery": "full text appears in ACTIVE SKILL next decision"}
+        if action == "create_task":
+            return s.create_task(a, **args)
+        if action == "claim_task":
+            snap = s.snapshot(a)
+            task = next((t for t in snap["tasks"] if t["id"] == args["task_id"]), None)
+            if task is None:
+                raise self._unknown_task(snap, args["task_id"])
+            if task in snap["mine"]:
+                return task
+            if task["status"] != "ready":
+                raise self._not_held("claim_task", task, snap)
+            s.activate_skill(a, task["kind"])
+            return s.claim(a, args["task_id"], lease_seconds=self.config.get("lease_seconds", 120))
+        if action in {"release_task", "block_task"}:
+            return s.release(a, **args, blocked=action == "block_task")
+        if action == "unblock_task":
+            return s.unblock(a, **args)
+        if action == "cancel_task":
+            return s.cancel(a, **args)
+        if action == "progress":
+            return s.progress(a, **args)
+        if action == "write_note":
+            return s.note(a, **args)
+        if action == "search_notes":
+            return s.search_notes(**args)
+        if action == "send_message":
+            return s.send(a, **args)
+        if action == "respond_message":
+            return s.respond(a, **args)
+        if action == "ack_messages":
+            return s.ack(a, **args)
+        if action == "read_artifact":
+            artifact_id = args["artifact_id"]
+            if isinstance(artifact_id, str) and artifact_id.startswith(("candidate_", "task_", "goal")):
+                snap = s.snapshot(a)
+                if artifact_id.startswith("candidate_"):
+                    candidate = next((c for c in snap["candidates"] if c["id"] == artifact_id), None)
+                    if candidate:
+                        raise Conflict(f"{artifact_id} is a candidate ID; read its artifact "
+                                        f"{candidate['artifact_id']} with read_artifact.")
+                    raise Conflict(f"Unknown candidate {artifact_id!r}; use get_task/list_tasks to find the "
+                                   "candidate and its artifact_* ID.")
+                task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == artifact_id), None)
+                if task:
+                    candidate = next((c for c in snap["candidates"] if c["id"] == task.get("result_id")), None)
+                    hint = f"; its candidate artifact is {candidate['artifact_id']}" if candidate else ""
+                    raise Conflict(f"{artifact_id} is a task ID, not an artifact; use get_task to inspect it"
+                                  f"{hint}, then call read_artifact with the artifact_* ID.")
+            try:
+                return s.read_artifact(a, **args)
+            except Conflict as exc:
+                if str(exc) == "Unknown artifact":
+                    raise Conflict(f"Unknown artifact {artifact_id!r}. Artifact IDs look like artifact_*; "
+                                   "use get_task/list_tasks to find candidate artifact IDs.") from exc
+                raise
+        if action in {"submit", "submit_goal"}:
+            task_id = args.get("task_id", "goal")
+            snap = s.snapshot(a)
+            task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == task_id), None)
+            if task is None:
+                raise self._unknown_task(snap, task_id)
+            check = await validate(self.config.get("validation"), s.root, task, args.get("content", ""))
+            if check:
+                args["evidence"] = [*args.get("evidence", []), "Operator acceptance check: " + check]
+            result = s.submit(a, **args) if action == "submit" else s.submit_goal(a, **args)
+            if check:
+                result["validation"] = check
+            return result
+        if action == "review":
+            return s.review(a, **args)
+        if action in {"get_task", "list_tasks"}:
+            snap = s.snapshot(a)
+            tasks = [snap["goal"], *snap["tasks"]]
+            if action == "get_task":
+                found = next((t for t in tasks if t["id"] == args["task_id"]), None)
+                if not found:
+                    raise self._unknown_task(snap, args["task_id"])
+                return {"task": found, "candidates": [c for c in snap["candidates"] if c["task_id"] == found["id"]]}
+            for key in ("status", "kind"):
+                if key in args:
+                    tasks = [t for t in tasks if t[key] == args[key]]
+            offset, limit = args.get("offset", 0), args.get("limit", 30)
+            if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50:
+                raise Conflict("Use offset>=0 and limit between 1 and 50")
+            return {"tasks": tasks[offset:offset+limit], "total": len(tasks), "truncated": offset+limit < len(tasks)}
+        if action == "list_files":
+            path = self._path(args.get("path", "input"))
+            if not path.is_dir():
+                raise Conflict(f"{args.get('path', 'input')!r} is a file, not a directory; use read_file instead.")
+            entries = sorted(str(p.relative_to(path)) + ("/" if p.is_dir() else "") for p in path.iterdir())
+            return {"path": self._logical_path(path),
+                    "entries": entries[:200], "truncated": len(entries) > 200}
+        if action == "read_files":
+            paths = args.get("paths")
+            if not isinstance(paths, list) or not 1 <= len(paths) <= 20 or not all(isinstance(p, str) for p in paths):
+                raise Conflict("paths must contain 1 to 20 file paths")
+            files = [await self.execute("read_file", {"path": path}) for path in paths]
+            if sum(len(item["content"]) for item in files) > 90000:
+                raise Conflict("Combined reads exceed 90000 characters; request fewer files")
+            return {"files": files}
+        if action == "read_file":
+            path = self._path(args["path"])
+            if path.is_dir():
+                raise Conflict(f"{args['path']!r} is a directory; use list_files to inspect its entries.")
+            try:
+                size = path.stat().st_size
+            except FileNotFoundError as exc:
+                if path.is_relative_to(self.workspace):
+                    raise Conflict(f"Work file {args['path']!r} does not exist. Create it with "
+                                   f"write_file(path='{args['path']}', content=...) before reading or submitting it.") from exc
+                raise Conflict(f"Input file {args['path']!r} does not exist. Use list_files(path='input') to see "
+                               "available inputs; write your own drafts under work/ first.") from exc
+            if size > 2_000_000:
+                raise Conflict("Input is over 2 MB; use an enabled analysis command or prepare a smaller extract")
+            text = path.read_text(encoding="utf-8")
+            offset, limit = args.get("offset", 0), args.get("limit", 30000)
+            if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 30000:
+                raise Conflict("Invalid offset/limit")
+            return {"path": self._logical_path(path), "offset": offset, "limit": limit,
+                    "total_chars": len(text), "truncated": offset+limit < len(text),
+                    "content": text[offset:offset+limit]}
+        if action == "write_file":
+            path = self._path(args["path"], write=True)
+            content = args["content"]
+            if not isinstance(content, str) or len(content) > 100000:
+                raise Conflict("Content must be text, at most 100000 characters")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            return {"path": self._logical_path(path), "characters": len(content)}
+        if action == "run_command":
+            return await self.run_command(args["argv"])
+        if action == "list_mcp_tools":
+            if self.mcp is None:
+                raise Conflict("Scientific MCP tools are disabled by the operator")
+            try:
+                return await self.mcp.list_tools(args.get("query"), args.get("server"))
+            except McpError as exc:
+                raise Conflict(str(exc)) from exc
+        if action == "call_mcp_tool":
+            if self.mcp is None:
+                raise Conflict("Scientific MCP tools are disabled by the operator")
+            try:
+                return await self.mcp.call_tool(a, args["server"], args["tool"], args["arguments"])
+            except McpError as exc:
+                raise Conflict(str(exc)) from exc
+        if action == "wait":
+            return {"status": "waiting", "reason": str(args.get("reason", ""))[:1000]}
+        raise Conflict("Unsupported action")
+
+    async def run_command(self, argv):
+        options = self.config.get("tools", {})
+        allowed = options.get("allowed_commands", [])
+        if not options.get("allow_commands", False):
+            raise Conflict("run_command is disabled by the operator; use available inputs or record a blocker")
+        if not isinstance(argv, list) or not argv or not all(isinstance(x, str) and "\0" not in x for x in argv):
+            raise Conflict("argv must be a nonempty array of strings")
+        if argv[0] not in allowed:
+            raise Conflict(f"Command is not in tools.allowed_commands: {argv[0]}")
+        # Explicit opt-in local execution, not an OS sandbox. Never use shell=True.
+        process = await asyncio.create_subprocess_exec(*argv, cwd=self.workspace,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, start_new_session=True)
+        output = bytearray()
+        async def drain():
+            while chunk := await process.stdout.read(8192):
+                if len(output) < 24000:
+                    output.extend(chunk[:24000-len(output)])
+            await process.wait()
+        try:
+            await asyncio.wait_for(drain(), timeout=options.get("command_timeout_seconds", 60))
+        except BaseException:
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            await process.wait()
+            raise
+        return {"exit_code": process.returncode, "output": output.decode("utf-8", "replace"),
+                "output_at_limit": len(output) >= 24000}
+
+
+class Runner:
+    def __init__(self, store, config, backends, *, backend_factory=build_backend):
+        self.store, self.config, self.backends = store, config, dict(backends)
+        self.backend_factory = backend_factory
+        self.changed = asyncio.Condition()
+        self.roster_changed = asyncio.Event()
+        self.worker_tasks = {}
+        self.stop = asyncio.Event()
+        self.started = time.monotonic()
+        self.reason = "paused"
+        self.recoveries = 0
+
+    def prepare_roster(self):
+        base = self.config.get("backend", {"type": "codex"})
+        protected = self.config.get("protect_hidden_answers", False)
+        profiles = {"default": base, **self.config.get("backend_profiles", {})}
+        if protected:
+            profiles = {name: {**profile, "_protect_hidden_answers": True}
+                        for name, profile in profiles.items()}
+        self.profiles = profiles
+        available = list(self.profiles)
+        configured = {a["id"]: a for a in self.config.get("agents", [])}
+        seeds = []
+        for aid in self.backends:
+            override = configured.get(aid, {}).get("backend", {})
+            profile = "default"
+            if override:
+                profile = "seed:" + aid
+                self.profiles[profile] = {**base, **override}
+                if protected:
+                    self.profiles[profile]["_protect_hidden_answers"] = True
+            seeds.append({"id": aid, "backend_profile": profile})
+        roster = self.store.seed_agents(seeds, max_agents=self.config.get("max_agents", 8),
+                                      available_backends=available, organization=self.config.get("organization"))
+        # Validate every persisted profile before launching any model process.
+        for member in roster:
+            if member["backend_profile"] not in self.profiles:
+                raise Conflict(f"Missing persisted backend profile: {member['backend_profile']}")
+            if member["id"] not in self.backends:
+                self.backends[member["id"]] = self.backend_factory(self.profiles[member["backend_profile"]])
+
+    def start_worker(self, agent):
+        previous = self.worker_tasks.get(agent)
+        if previous is not None:
+            return  # Replayed creation never duplicates or resurrects a worker.
+        self.store.register(agent)
+        task = asyncio.create_task(self.worker(agent, self.backends[agent]), name=agent)
+        self.worker_tasks[agent] = task
+        task.add_done_callback(lambda _task: self.roster_changed.set())
+        self.roster_changed.set()
+
+    async def spawn_agent(self, creator, **arguments):
+        if self.stop.is_set():
+            raise Conflict("The runner is stopping")
+        member = self.store.spawn(creator, **arguments,
+            allowed_backends=self.store.snapshot()["capacity"]["available_backends"],
+            max_decisions=self.config.get("max_decisions", 200), max_tokens=self.config.get("max_tokens", 0))
+        aid = member["id"]
+        already_started = aid in self.worker_tasks
+        if aid not in self.backends:
+            self.backends[aid] = self.backend_factory(self.profiles[member["backend_profile"]])
+        self.start_worker(aid)
+        await self.notify()
+        return {"agent_id": aid, "parent_id": creator, "backend_profile": member["backend_profile"],
+                "task_id": member["task_id"], "status": "existing" if already_started else "started", "same_capabilities": True}
+
+    async def notify(self):
+        async with self.changed:
+            self.changed.notify_all()
+
+    EXCLUDED_EVENTS = ("decision", "action_result", "backend_error", "format_error",
+                       "skill_loaded", "runner_stopped")
+
+    def state_version(self, *, include_recovery=False):
+        excluded = self.EXCLUDED_EVENTS + (() if include_recovery else ("stall_recovery",))
+        placeholders = ",".join("?" for _ in excluded)
+        with self.store.tx() as c:
+            return c.execute(f"""SELECT coalesce(max(id),0) FROM events WHERE kind NOT IN
+              ({placeholders})""", excluded).fetchone()[0]
+
+    async def wait_for_change(self, last_event):
+        # Event generation avoids missing a notification between inspection and wait.
+        def changed():
+            return self.state_version(include_recovery=True) != last_event
+        async with self.changed:
+            while not self.stop.is_set() and not changed():
+                try:
+                    await asyncio.wait_for(self.changed.wait_for(lambda: self.stop.is_set() or changed()),
+                                           timeout=self.config.get("idle_recheck_seconds", 15))
+                except TimeoutError:
+                    pass  # Poll durable state, without spending another model decision.
+
+    async def watch_liveness(self):
+        stall = max(0.05, self.config.get("stall_seconds", 300))
+        limit = max(0, self.config.get("max_stall_recoveries", 2))
+        previous, last_change = self.state_version(), time.monotonic()
+        attempts, recovery_active = 0, False
+        while not self.stop.is_set():
+            await asyncio.sleep(min(1, stall / 4))
+            snapshot = self.store.snapshot()  # Recover expired work even when every worker is idle.
+            current = self.state_version()
+            if current != previous:
+                previous, last_change = current, time.monotonic()
+                attempts = 0
+                if recovery_active:
+                    self.store.recovery(None)
+                    recovery_active = False
+            elif time.monotonic() - last_change >= stall:
+                hint = recovery_hint(snapshot) if attempts < limit else None
+                if hint:
+                    attempts += 1
+                    self.recoveries += 1
+                    self.store.recovery({"attempt": attempts, "max_attempts": limit,
+                                         "seconds": round(stall, 1), "message": hint})
+                    # Keep the recovery event out of the business version so one
+                    # nudge cannot reset its own bounded retry count.
+                    self.store.log("harness", "stall_recovery",
+                                   {"attempt": attempts, "max_attempts": limit, "message": hint})
+                    recovery_active = True
+                    last_change = time.monotonic()
+                    await self.notify()
+                    continue
+                self.reason = "stalled"
+                self.stop.set()
+                await self.notify()
+                return
+
+    async def heartbeat(self, agent):
+        period = max(0.05, self.config.get("lease_seconds", 120) / 3)
+        while True:
+            await asyncio.sleep(period)
+            snap = self.store.snapshot(agent)
+            for task in snap["mine"]:
+                with suppress(Conflict):
+                    self.store.renew(agent, task["id"], task["lease"], lease_seconds=self.config.get("lease_seconds", 120))
+            self.store.agent_state(agent, "working" if snap["mine"] else "idle")
+
+    async def worker(self, agent, backend):
+        tools = Toolset(self.store, agent, self.config,
+                        spawn=lambda **arguments: self.spawn_agent(agent, **arguments))
+        heart = asyncio.create_task(self.heartbeat(agent))
+        failures = 0
+        format_failures = 0
+        try:
+            while not self.stop.is_set():
+                observed_version = self.state_version(include_recovery=True)
+                snap = self.store.snapshot(agent)
+                if snap["status"] == "completed":
+                    self.reason = "completed"
+                    self.stop.set()
+                    await self.notify()
+                    return
+                if not self.store.reserve_decision(self.config.get("max_decisions", 200), self.config.get("max_tokens", 0)):
+                    self.reason = "budget_exhausted"
+                    self.stop.set()
+                    await self.notify()
+                    return
+                try:
+                    prompt = build_prompt(self.store, agent)
+                    reply = await backend.decide(prompt, tools.workspace)
+                    self.store.record_usage(agent, reply.usage)
+                    format_failures = 0
+                    self.store.log(agent, "decision", {"action": reply.action, "reason": reply.reason[:1000],
+                        "arguments": {k: v for k, v in reply.arguments.items() if k != "content"}})
+                    try:
+                        result = await tools.execute(reply.action, reply.arguments)
+                    except (Conflict, KeyError, TypeError, OSError, UnicodeError, TimeoutError) as exc:
+                        result = {"error": str(exc)[:2000], "retry_with_fresh_state": True}
+                    AgentContext(self.store, agent).record(reply.action, reply.arguments, reply.reason, result)
+                    self.store.log(agent, "action_result", {"action": reply.action,
+                        "result": audit_result({k: v for k, v in result.items() if k not in {"tasks", "candidates"}})})
+                    failures = 0
+                    if self.store.snapshot(agent)["status"] == "completed":
+                        self.reason = "completed"
+                        self.stop.set()
+                    await self.notify()
+                    if reply.action == "wait" and "error" not in result:
+                        # Compare to the state observed BEFORE model inference: a
+                        # message arriving while the model chose wait must wake it.
+                        await self.wait_for_change(observed_version)
+                except ReplyParseError as exc:
+                    # Invalid model output is a protocol error, not a dead backend:
+                    # feed it back and retry with a fresh decision.
+                    format_failures += 1
+                    error = f"{type(exc).__name__}: {str(exc)[:1000]}"
+                    self.store.log(agent, "format_error", {"error": error, "attempt": format_failures})
+                    self.store.agent_state(agent, "error", error)
+                    AgentContext(self.store, agent).record("format_error", {}, "", {
+                        "error": error,
+                        "retry_with_fresh_state": True,
+                        "instruction": ("Your previous reply was not a valid harness action. Return exactly "
+                                        "ONE JSON object with action:string and arguments:object, without "
+                                        "markdown; action must be a name from AVAILABLE ACTIONS."),
+                    })
+                    if format_failures >= self.config.get("max_format_failures", 8):
+                        for task in self.store.snapshot(agent)["mine"]:
+                            with suppress(Conflict):
+                                self.store.release(agent, task["id"], task["lease"],
+                                                   "Repeated invalid action replies from backend")
+                        return
+                    await asyncio.sleep(min(1 + format_failures, 5))
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    # The backend error is visible and bounded; no invented completion.
+                    failures += 1
+                    error = f"{type(exc).__name__}: {str(exc)[:1000]}"
+                    self.store.log(agent, "backend_error", {"error": error, "attempt": failures})
+                    self.store.agent_state(agent, "error", error)
+                    AgentContext(self.store, agent).record("backend_error", {}, "", {
+                        "error": error, "retry_with_fresh_state": True,
+                        "instruction": "Return exactly one harness action JSON object.",
+                    })
+                    if failures >= self.config.get("max_backend_failures", 3):
+                        for task in self.store.snapshot(agent)["mine"]:
+                            with suppress(Conflict):
+                                self.store.release(agent, task["id"], task["lease"], "Worker backend unavailable")
+                        return
+                    await asyncio.sleep(min(2 ** failures, 10))
+        finally:
+            heart.cancel()
+            with suppress(asyncio.CancelledError):
+                await heart
+
+    async def run(self):
+        self.prepare_roster()
+        self.store.set_status("running")
+        for agent in self.backends:
+            self.start_worker(agent)
+        monitor = asyncio.create_task(self.watch_liveness())
+        stopping = asyncio.create_task(self.stop.wait())
+        roster_update = None
+        try:
+            deadline = time.monotonic() + self.config.get("max_seconds", 1800)
+            while not self.stop.is_set():
+                self.roster_changed.clear()
+                for task in self.worker_tasks.values():
+                    if task.done() and not task.cancelled():
+                        task.result()  # Surface an unexpected infrastructure exception.
+                if not any(not t.done() for t in self.worker_tasks.values()):
+                    self.reason = "backends_unavailable"
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.reason = "time_budget_exhausted"
+                    break
+                roster_update = asyncio.create_task(self.roster_changed.wait())
+                done, _ = await asyncio.wait({roster_update, stopping}, timeout=remaining,
+                                             return_when=asyncio.FIRST_COMPLETED)
+                if not done:
+                    self.reason = "time_budget_exhausted"
+                    break
+                roster_update.cancel()
+                await asyncio.gather(roster_update, return_exceptions=True)
+        finally:
+            self.stop.set()
+            await self.notify()
+            monitor.cancel()
+            stopping.cancel()
+            if roster_update is not None:
+                roster_update.cancel()
+            tasks = list(self.worker_tasks.values())
+            if self.reason in {"budget_exhausted", "completed"}:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            else:
+                for t in tasks:
+                    t.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.gather(monitor, stopping, *([roster_update] if roster_update is not None else []),
+                                 return_exceptions=True)
+            for agent in self.backends:
+                for task in self.store.snapshot(agent)["mine"]:
+                    with suppress(Conflict):
+                        self.store.release(agent, task["id"], task["lease"], "Runner stopped; resume from durable state")
+                self.store.agent_state(agent, "stopped")
+            self.store.set_status("paused")
+            self.store.log("harness", "runner_stopped", {"reason": self.reason, "recoveries": self.recoveries})
+            snapshot = self.store.export()
+        return {"status": snapshot["status"], "reason": self.reason, "decisions": snapshot["decisions"],
+                "recoveries": self.recoveries, "run_dir": str(self.store.root)}

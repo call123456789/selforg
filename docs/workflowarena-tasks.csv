@@ -1,0 +1,146 @@
+task_id,domain,task_form,title,cpus,mem_gb,storage_gb,verifier,base_image,tooling,local_verdict
+WFA-SWE-001,SWE,SWE-FEAT,Spectral coordinates (SpectralCoord / SpectralQuantity) and their integration with reference frames and WCS,16,32,20,separate,python:3.8-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-002,SWE,SWE-FEAT,Generic masked array class (Masked),16,32,20,separate,python:3.9-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-003,SWE,SWE-FEAT,Implement a Trotter error analysis framework for vibrational / vibronic Hamiltonians in PennyLane Labs,16,32,20,separate,python:3.11-bookworm@sha256:18d373e126e39c29c6d38e71e2f19ca66636568318fc95c7849c462b7f9d3d64,network-build,✗ 需 16 vCPU
+WFA-SWE-004,SWE,SWE-FEAT,"Implement molecular self-consistent GW methods (evGW, qsGW) and exact / contour-deformation G0W0 for PySCF",24,32,20,separate,python:3.12-bookworm@sha256:14a4933e6cef421424f7a66d89a3f4eafcbd0d90e0a822251f298e05132dc735,network-build;native-build,✗ 需 24 vCPU
+WFA-SWE-005,SWE,SWE-FEAT,Implement a multi-bath hierarchical equations of motion (HEOM) solver for QuTiP,16,32,20,separate,python:3.9-bookworm@sha256:ff12c273af1e1814efcd8dfdefe16a70a4d901afe94dce721ffed8a34176f285,network-build,✗ 需 16 vCPU
+WFA-SWE-006,SWE,SWE-FEAT,Quasi-Monte Carlo (QMC) sampling submodule scipy.stats.qmc,16,32,40,separate,python:3.9-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-007,SWE,SWE-FEAT,Object-oriented short-time Fourier transform (ShortTimeFFT),16,32,40,separate,python:3.11-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-008,SWE,SWE-FEAT,New infrastructure for continuous probability distributions (ContinuousDistribution),16,32,40,separate,python:3.12-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-009,SWE,SWE-FEAT,Exponential smoothing (ETS) models in innovations state-space form,16,32,20,separate,python:3.8-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-010,SWE,SWE-FEAT,Autoregressive distributed lag (ARDL) models,16,32,20,separate,python:3.9-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-011,SWE,SWE-FEAT,Truncated count models and hurdle models,16,32,20,separate,python:3.9-slim-bookworm,native-build,✗ 需 16 vCPU
+WFA-SWE-012,SWE,SWE-REIMPL,Re-implement Nushell's completion engine,16,32,50,shared,rust:1.96.1-bookworm,network-build;rust,✗ 需 16 vCPU
+WFA-SWE-013,SWE,SWE-REIMPL,Query Evaluation for a Time-Series Monitoring Server,8,16,30,shared,golang:1.26.2-bookworm,network-build;go,✗ 需 16GB 内存
+WFA-SWE-014,SWE,SWE-REIMPL,The Model Layer of a Data-Validation Library,8,16,20,shared,python:3.12.7-bookworm,network-build,✗ 需 16GB 内存
+WFA-SWE-015,SWE,SWE-REIMPL,Query Optimization for a SQL Transpiler,8,16,20,shared,python:3.12.7-slim-bookworm,network-build,✗ 需 16GB 内存
+WFA-SWE-016,SWE,SWE-REIMPL,Synchronisation Primitives for an Async Runtime,8,16,30,shared,rust:1.99.1-bookworm,network-build;rust,✗ 需 16GB 内存
+WFA-SWE-017,SWE,SWE-REIMPL,The Storage Engine of a Time-Series Database,8,16,50,shared,golang:1.26.2-bookworm,network-build;go,✗ 需 16GB 内存
+WFA-OPS-001,OPS,OPS-GOV,Weekly payment run,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-002,OPS,OPS-GOV,Purchase order release,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-003,OPS,OPS-GOV,Expense claim run,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-004,OPS,OPS-GOV,Contract variations,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-005,OPS,OPS-GOV,Grant instalment run,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-006,OPS,OPS-GOV,Asset disposal programme,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-007,OPS,OPS-XSYS,New starter provisioning,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-008,OPS,OPS-XSYS,Supplier accreditation round,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-009,OPS,OPS-XSYS,This period's leaver recovery,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-010,OPS,OPS-XSYS,Complaint inbox,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-011,OPS,OPS-XSYS,Renewal round,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-012,OPS,OPS-XSYS,Information rights desk,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-013,OPS,OPS-COORD,Office relocation handover,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-014,OPS,OPS-COORD,Audit evidence request,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-015,OPS,OPS-COORD,Outage escalation brief,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-016,OPS,OPS-COORD,Supplier dispute pack,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-017,OPS,OPS-COORD,Year-end close brief,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-OPS-018,OPS,OPS-COORD,Consultation plan handover,2,4,4,separate,python:3.12-slim,,✓ 可本机（自建无 Docker 驱动）
+WFA-SCI-001,SCI,SCI-PRED,Scoring protein–protein docking decoys (blind prediction),16,32,60,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,openbabel;vina;network-build;native-build;amd64-media-image,✗ 需 16 vCPU
+WFA-SCI-002,SCI,SCI-PRED,Quality assessment of protein complex models (blind prediction),16,32,40,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,openbabel;vina;network-build;native-build;amd64-media-image,✗ 需 16 vCPU
+WFA-SCI-003,SCI,SCI-PRED,Quality assessment of protein complex models (blind prediction),16,32,40,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,openbabel;vina;network-build;native-build;amd64-media-image,✗ 需 16 vCPU
+WFA-SCI-004,SCI,SCI-PRED,Inferring transcriptional regulatory networks from gene expression compendia (blind prediction),16,32,20,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,network-build;native-build;amd64-media-image,✗ 需 16 vCPU
+WFA-SCI-005,SCI,SCI-PRED,Predicting scalar coupling constants in molecules (NMR J-coupling),16,64,40,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,network-build;native-build,✗ 需 16 vCPU
+WFA-SCI-006,SCI,SCI-PRED,Blind prediction: hydration free energies of 47 organic molecules,16,32,20,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,network-build;native-build,✗ 需 16 vCPU
+WFA-SCI-007,SCI,SCI-PRED,Blind prediction: binding free energies of two deep-cavity aromatic hosts (OA and TEMOA) with the same set of 8 carboxylic-acid guests,16,32,20,separate,python:3.12-slim-bookworm@sha256:6a0e06f5ba0b373d051aabd3fffb9b873f27f9a2a3a14bcbe37dee6f0e3bbc70,network-build;native-build,✗ 需 16 vCPU
+WFA-SCI-008,SCI,SCI-PRED,Blind prediction: octanol/water partition coefficients (log P) of 11 kinase-inhibitor fragment-like molecules,16,32,20,separate,python:3.12-slim-bookworm,,✗ 需 16 vCPU
+WFA-SCI-009,SCI,SCI-REPRO,Equation-of-state precision verification with plane-wave pseudopotential DFT: 10 crystals,32,32,20,separate,python:3.12-slim-bookworm,quantum-espresso;network-build,✗ 需 32 vCPU
+WFA-SCI-010,SCI,SCI-REPRO,Effects of early-2020 non-pharmaceutical interventions in six countries on COVID-19 case growth rates (paper reproduction),4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-SCI-011,SCI,SCI-REPRO,"The distribution of cellular turnover in the adult human body: cell numbers, lifespans and turnover rates by cell type (paper reproduction)",4,8,4,separate,python:3.12-slim-bookworm,network-build;amd64-media-image,△ 临界：吃满 8GB 内存/磁盘
+WFA-SCI-012,SCI,SCI-REPRO,Main-group thermochemistry benchmark: reaction-energy errors of a dispersion-corrected hybrid functional on 7 subsets,32,64,20,separate,python:3.12-slim-bookworm,,✗ 需 32 vCPU
+WFA-SCI-013,SCI,SCI-REPRO,Can machine-learned formation energies predict compound stability? A systematic test of three composition-based models,16,32,8,separate,python:3.9-bookworm,network-build,✗ 需 16 vCPU
+WFA-SCI-014,SCI,SCI-REPRO,The momentum-mixing Hatsugai–Kohmoto model: approaching Hubbard physics from a solvable model,16,32,10,separate,python:3.12-slim-bookworm,,✗ 需 16 vCPU
+WFA-SCI-015,SCI,SCI-REPRO,"Practical issues in real-time estimation of the effective reproduction number R_t: method comparison, generation-interval misspecification, smoothing windows and reporting delays (paper reproduction)",4,8,8,separate,rocker/r-ver:4.0.3,R,✗ 需 R 4.0.3 + EpiEstim
+WFA-SCI-016,SCI,SCI-REPRO,"High-dimensional geometry of population responses of ~10,000 neurons in mouse primary visual cortex: cross-validated PCA spectra and power-law exponents (paper reproduction)",16,64,40,separate,python:3.12-slim-bookworm,octave;network-build,✗ 需 16 vCPU
+WFA-MATH-001,MATH,MATH-PROOF,Norm discretization in infinite dimensions via generalized BSS sparsification,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-002,MATH,MATH-PROOF,Measurable Livšic rigidity on the two-sided shift,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-003,MATH,MATH-PROOF,Oseledets splitting for invertible ergodic matrix cocycles,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-004,MATH,MATH-PROOF,"Fermat's Last Theorem for regular primes, case II",32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-005,MATH,MATH-PROOF,Fermat's Last Theorem for exponents 3 to 10,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-006,MATH,MATH-PROOF,Counting tangles in the consistency proof of New Foundations,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-007,MATH,MATH-PROOF,Approximate homomorphisms on F_2^n are close to homomorphisms,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-008,MATH,MATH-PROOF,Improved polynomial Freiman–Ruzsa constant via the rho functional,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-009,MATH,MATH-PROOF,Marton's conjecture for groups of bounded torsion,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-010,MATH,MATH-PROOF,Weak PFR over the integers,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-011,MATH,MATH-PROOF,Prime number theorem with classical error term,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-012,MATH,MATH-PROOF,Poncelet's porism via translation on an elliptic curve,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-013,MATH,MATH-PROOF,Riemann hypothesis for hyperelliptic curves over finite fields (Stepanov's method),32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-014,MATH,MATH-PROOF,Gelfand and Kolmogorov numbers bounded by Bernstein numbers,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-015,MATH,MATH-PROOF,Bounded projections onto finite-codimensional closed subspaces,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-016,MATH,MATH-PROOF,Irrationality of ζ(3),32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-017,MATH,MATH-THEORY,feat(Condensed): characterisation of discrete (light) condensed sets and modules,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-018,MATH,MATH-THEORY,feat(NumberTheory/NumberField): proof of the Analytic Class Number Formula,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-019,MATH,MATH-THEORY,feat(ModelTheory): Presburger definability and semilinear sets,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-020,MATH,MATH-THEORY,feat: define Riemannian manifolds,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-021,MATH,MATH-THEORY,feat: Hahn embedding theorem,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-022,MATH,MATH-THEORY,feat(AlgebraicTopology/SimplicialSet): the pushout-product of a mono and an inner anodyne extension is an inner anodyne extension,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-023,MATH,MATH-THEORY,feat: the index of Fredholm operators is locally constant,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-MATH-024,MATH,MATH-THEORY,feat: symmetric monoidal structure on graded objects,32,64,60,separate,python:3.12-slim-bookworm,lean;network-build,✗ Lean/Mathlib 构建，32c/64G
+WFA-FIN-001,FIN,FIN-ANA,半导体覆盖组：资本开支与现金质量穿透分析,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-002,FIN,FIN-ANA,银行：拨备改善、信用损失与账面权益压力,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-003,FIN,FIN-ANA,保险：准备金释放能否支撑承保改善,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-004,FIN,FIN-ANA,REIT：FFO、维护投入与分配覆盖,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-005,FIN,FIN-ANA,软件：预收款、资本化成本与现金利润,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-006,FIN,FIN-ANA,公用事业：建设支出与外部融资依赖,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-007,FIN,FIN-ANA,油气：弃置义务、套保与投资现金,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-008,FIN,FIN-ANA,制药：管线交易与研发利润调整,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-009,FIN,FIN-ANA,航空国防：项目损失与客户资金,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-010,FIN,FIN-ANA,工业：剥离、重组与有机现金改善,4,8,8,separate,python:3.12-slim-bookworm,network-build,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-011,FIN,FIN-ACCT,Halvard Group — consolidation as at 2026-12-31,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-012,FIN,FIN-ACCT,"Halvard Group — foreign-currency remeasurement, translation and CTA for FY2026",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-013,FIN,FIN-ACCT,Halvard Group — acquisition of Corvex Instruments (S5): purchase price allocation and post-acquisition accounting,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-014,FIN,FIN-ACCT,"Halvard Group — Q4 2026 (October-December) close for P, S1, S2 and S5",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-015,FIN,FIN-ACCT,"Halvard Group — Q2 2026 (April-June) close for S2, S3, S4 and S6",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-FIN-016,FIN,FIN-ACCT,Halvard Group — FY2026 audit: transaction testing of all seven entities,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-001,LAW,LAW-TXN,Merger agreement deal-points survey: MAE carve-outs and disproportionate-impact modifiers,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-002,LAW,LAW-TXN,Merger agreement deal-points survey: MAE definition structure and transaction-related carve-outs,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-003,LAW,LAW-TXN,"Merger agreement deal-points survey: Pandemic-era provisions (MAE pandemic carve-out, interim-covenant pandemic exceptions)",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-004,LAW,LAW-TXN,"Merger agreement deal-points survey: No-shop, fiduciary exception and change of recommendation",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-005,LAW,LAW-TXN,"Merger agreement deal-points survey: Matching rights, fiduciary termination right and Superior Offer definition",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-006,LAW,LAW-TXN,Merger agreement deal-points survey: Termination-fee tail provisions,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-007,LAW,LAW-TXN,"Merger agreement deal-points survey: Conditions to closing (bring-down standards, fundamental representations, scrape)",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-008,LAW,LAW-TXN,"Merger agreement deal-points survey: Interim operating covenants, efforts and remedies",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-009,LAW,LAW-TXN,Merger agreement deal-points survey: Intervening events and board fiduciary standards,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-010,LAW,LAW-TXN,Merger agreement deal-points survey: Buyer-side closing risk (MAE + conditions + efforts + remedies),4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-011,LAW,LAW-TXN,"Merger agreement deal-points survey: Target-side flexibility (deal protection, termination fees, interim covenants)",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-012,LAW,LAW-TXN,Merger agreement deal-points survey: MAE disproportionate-impact modifiers and relational language,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-013,LAW,LAW-TXN,"Merger agreement deal-points survey: Fundamental representations, bring-down mechanics and knowledge",4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-014,LAW,LAW-ADJ,Multi-defendant criminal case adjudication (dense-md-08),2,4,4,separate,python:3.12-slim-bookworm,,✓ 可本机（自建无 Docker 驱动）
+WFA-LAW-015,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-016,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-017,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-018,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-019,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-020,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-021,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-LAW-022,LAW,LAW-ADJ,Multi-defendant criminal case adjudication,4,8,4,separate,python:3.12-slim-bookworm,,△ 临界：吃满 8GB 内存/磁盘
+WFA-CDN-001,CDN,CDN-VIDEO,Pursuit and Search: assemble a 7-slot sequence from 40 anonymous candidates,2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-002,CDN,CDN-VIDEO,Assemble a 6-slot mourning sequence from 42 anonymous candidates (with one J-cut),2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-003,CDN,CDN-VIDEO,"Assemble a 7-slot ""confrontation → escape"" sequence from 45 anonymous candidates",2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-004,CDN,CDN-VIDEO,Machine Runaway: 6-slot state-change assembly cut to beats,2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-005,CDN,CDN-VIDEO,"Assemble a 7-slot, fixed-length 52-second sequence from 45 anonymous candidates",2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-006,CDN,CDN-VIDEO,"One candidate pool, two intents: a comedy trailer and a suspense trailer",2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-007,CDN,CDN-VIDEO,Cutting picture to a narration script for a science short,2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-008,CDN,CDN-VIDEO,"Two intercut threads, seven beats, from 46 anonymous candidates",2,8,32,separate,workflowarena-cdc-avb-repurpose:20261005,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-009,CDN,CDN-DOC,The door plug briefing,2,8,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-010,CDN,CDN-DOC,Why a corn mill came down in one night,2,8,32,separate,workflowarena-original-cdc-tools:20261022,network-build;amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-011,CDN,CDN-DOC,When and Why Did the Curve Turn?,2,8,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-012,CDN,CDN-DOC,What the Outlook's Cases Tell a Resource Planner,2,8,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-013,CDN,CDN-DOC,"The morning the fire outran the warnings: what the record supports, and what it cannot",2,8,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-CDN-014,CDN,CDN-DOC,Why the North Node Failed,2,8,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-001,3D,3D-SCENE,Axial Palace Compound: 36 Construction Units,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-002,3D,3D-SCENE,Concentric Fortress on the Ridge,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-003,3D,3D-SCENE,"Final assembly of the modular orbital station ""Tianshu""",4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-004,3D,3D-SCENE,"Cathedral of the Assumption (High Gothic, Latin cross)",4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-005,3D,3D-SCENE,Old Harbour Town Block,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-006,3D,3D-SCENE,Mechanical Astronomical Clock Tower (cut-away demonstration movement),4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-007,3D,3D-SCENE,Star Lake Theme Park,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-008,3D,3D-SCENE,Qinglan Junction — large-scale railway landscape build,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-009,3D,3D-SCENE,Forum Romanum,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-010,3D,3D-SCENE,Age-of-Sail Harbour and Fleet,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-011,3D,3D-FILM,The First Bowl,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-012,3D,3D-FILM,Club Night / Flag Fall,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-013,3D,3D-FILM,Attic Storm,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-014,3D,3D-FILM,Night Shift / Rack C Collapse,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-015,3D,3D-FILM,The 2 a.m. Caller,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-016,3D,3D-FILM,Chain Swap / Test Ride,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-017,3D,3D-FILM,Rainy Corner / Last Bus,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分
+WFA-3D-018,3D,3D-FILM,Lane Two,4,16,32,separate,workflowarena-original-cdc-tools:20261022,amd64-media-image,✗ amd64 专用镜像 + Gemini 判分

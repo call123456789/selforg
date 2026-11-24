@@ -1,0 +1,23 @@
+[run]
+# hybrid | single | centralized | decentralized
+organization = "hybrid"
+workers = 1
+max_agents = 4
+max_decisions = 200
+max_seconds = 1800
+max_tokens = 0
+max_tasks = 100
+lease_seconds = 120
+idle_recheck_seconds = 5
+stall_seconds = 180
+max_stall_recoveries = 2
+protect_hidden_answers = true
+
+[backend]
+type = "pi"
+model = "shusheng/Agents-A1"
+timeout_seconds = 180
+
+[tools]
+allow_commands = false
+allowed_commands = []

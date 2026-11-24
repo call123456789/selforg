@@ -1,0 +1,39 @@
+# Host-adapter configuration for the WorkflowArena OPS / FIN / LAW subset.
+# These tasks need a shell on the task workspace, so commands are enabled and
+# hidden-answer protection is off by design. The evaluator never enters the run:
+# the driver stages it in a private directory only after the harness stops.
+[run]
+organization = "hybrid"          # hybrid / single / centralized / decentralized
+workers = 1
+max_agents = 6
+max_decisions = 400
+max_seconds = 14400              # WorkflowArena's 14,400-second shared budget
+max_tokens = 0
+max_tasks = 100
+lease_seconds = 120
+idle_recheck_seconds = 10
+stall_seconds = 900
+shared_workspace = true          # every agent acts on the same task /workspace
+
+[backend]
+type = "pi"                      # wrapper pins --provider agensh --model Agents-A1
+timeout_seconds = 900
+executable = "/home/angli/.local/bin/pi"
+
+[backend_profiles.claude]
+type = "claude"
+timeout_seconds = 900
+# executable = "/home/angli/.local/bin/claude"
+
+[backend_profiles.pi]
+type = "pi"
+timeout_seconds = 900
+
+# The harness runs commands itself (argv array, no shell). Task CLIs (erp, sys,
+# npc) are materialized per case and resolved through PATH.
+[tools]
+allow_commands = true
+allowed_commands = ["python3", "erp", "sys", "npc", "bash", "sh", "ls", "cat", "head", "tail",
+                    "wc", "grep", "rg", "find", "sed", "awk", "sort", "uniq", "cut", "jq",
+                    "git", "diff", "cp", "mv", "mkdir", "rm"]
+command_timeout_seconds = 600

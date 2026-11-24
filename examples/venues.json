@@ -1,0 +1,9 @@
+{
+  "people": 30,
+  "budget": 3000,
+  "options": [
+    {"name": "图书馆会议室", "capacity": 35, "cost": 1800, "accessible": true},
+    {"name": "阁楼咖啡馆", "capacity": 40, "cost": 2400, "accessible": false},
+    {"name": "展览中心", "capacity": 60, "cost": 4500, "accessible": true}
+  ]
+}
