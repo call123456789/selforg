@@ -409,6 +409,12 @@ class Store:
             self._event(c, agent, "progress", task_id, {"text": text})
         return {"status": "recorded"}
 
+    def last_activity(self, agent):
+        """Epoch of the agent's most recent logged event, or None."""
+        with self.tx() as c:
+            row = c.execute("SELECT MAX(created_at) FROM events WHERE actor=?", (agent,)).fetchone()
+        return row[0] if row and row[0] is not None else None
+
     def release(self, agent, task_id, lease, reason, *, blocked=False):
         reason = nonempty(reason, "reason", 3000)
         with self.tx() as c:

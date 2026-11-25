@@ -107,7 +107,8 @@ def load_config(path):
     config = dict(document.get("run", {}))
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
-               "protect_hidden_answers", "organization", "shared_workspace", "checklist_file"}
+               "protect_hidden_answers", "organization", "shared_workspace", "checklist_file",
+               "task_stall_seconds"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
     organization = config.setdefault("organization", "hybrid")
@@ -119,7 +120,7 @@ def load_config(path):
         if type(value) is not int or value < (0 if name in {"max_tokens", "max_stall_recoveries"} else 1):
             raise Conflict(f"run.{name} must be a valid integer")
     for name, default in {"max_seconds": 1800, "lease_seconds": 120, "idle_recheck_seconds": 15,
-                          "stall_seconds": 300}.items():
+                          "stall_seconds": 300, "task_stall_seconds": 600}.items():
         value = config.setdefault(name, default)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise Conflict(f"run.{name} must be finite and positive")
