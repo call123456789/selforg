@@ -108,7 +108,7 @@ def load_config(path):
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
                "protect_hidden_answers", "organization", "shared_workspace", "checklist_file",
-               "task_stall_seconds"}
+               "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
     organization = config.setdefault("organization", "hybrid")
@@ -124,6 +124,12 @@ def load_config(path):
         value = config.setdefault(name, default)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise Conflict(f"run.{name} must be finite and positive")
+    for name, default, minimum in (("context_source_chars", 96000, 1000),
+                                   ("context_history_turns", 16, 2),
+                                   ("context_history_chars", 16000, 1000)):
+        value = config.setdefault(name, default)
+        if type(value) is not int or value < minimum:
+            raise Conflict(f"run.{name} must be an integer >= {minimum}")
     if organization == "single":
         config["max_agents"] = 1
     checklist_file = config.get("checklist_file")

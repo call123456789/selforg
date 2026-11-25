@@ -13,8 +13,12 @@ HISTORY_TURNS = 16
 
 
 class AgentContext:
-    def __init__(self, store, agent):
+    def __init__(self, store, agent, config=None):
         self.store, self.agent = store, agent
+        limits = config or {}
+        self.source_chars = int(limits.get("context_source_chars", SOURCE_CHARS))
+        self.history_chars = int(limits.get("context_history_chars", HISTORY_CHARS))
+        self.history_turns = int(limits.get("context_history_turns", HISTORY_TURNS))
         self.state = store.context(agent)
         if not self.state:
             self.state = {"turns": [], "sources": {}, "omitted_sources": [], "omitted_turns": 0}
@@ -30,12 +34,12 @@ class AgentContext:
     def _source(self, key, result):
         sources = self.state["sources"]
         sources.pop(key, None)
-        if len(result.get("content", "")) > SOURCE_CHARS:
+        if len(result.get("content", "")) > self.source_chars:
             self.state["omitted_sources"].append({"source": key, "total_chars": result.get("total_chars")})
             self.state["omitted_sources"] = self.state["omitted_sources"][-20:]
             return key
         sources[key] = result
-        while sum(len(v.get("content", "")) for v in sources.values()) > SOURCE_CHARS:
+        while sum(len(v.get("content", "")) for v in sources.values()) > self.source_chars:
             removed, value = next(iter(sources.items()))
             del sources[removed]
             self.state["omitted_sources"].append({"source": removed, "total_chars": value.get("total_chars")})
@@ -75,13 +79,13 @@ class AgentContext:
             args["content_ref"] = key
         turn = {"action": action, "arguments": args, "reason": reason[:1000], "result": outcome}
         serialized = json.dumps(turn, ensure_ascii=False)
-        if len(serialized) > HISTORY_CHARS:
+        if len(serialized) > self.history_chars:
             key = f'action-record:{self.state["omitted_turns"] + len(turns) + 1}'
             self._source(key, {"content": serialized, "total_chars": len(serialized), "truncated": False})
             turn = {"action": action, "record_source": key,
                     "result": {"record_source": key, "instruction": "Full action/result is in sources; if omitted, request a smaller page or extract."}}
         turns.append(turn)
-        while len(turns) > HISTORY_TURNS or (len(turns) > 1 and len(json.dumps(turns, ensure_ascii=False)) > HISTORY_CHARS):
+        while len(turns) > self.history_turns or (len(turns) > 1 and len(json.dumps(turns, ensure_ascii=False)) > self.history_chars):
             turns.pop(0)
             self.state["omitted_turns"] += 1
         digest_list = self.state.setdefault("digest", [])
