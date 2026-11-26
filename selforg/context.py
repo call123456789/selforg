@@ -26,6 +26,7 @@ class AgentContext:
             for item in store.memory(agent):
                 self._record(item["action"], {}, "", item["result"])
         self.state.setdefault("digest", [])
+        self.state.setdefault("evidence", [])
 
     def record(self, action, arguments, reason, result):
         self._record(action, arguments, reason, result)
@@ -49,6 +50,7 @@ class AgentContext:
     def _record(self, action, arguments, reason, result):
         args, outcome = dict(arguments), dict(result)
         digest = self._digest_entry(action, dict(arguments), dict(result))
+        evidence = self._evidence_entry(action, dict(arguments), dict(result))
         turns = self.state["turns"]
         if action == "read_files" and isinstance(outcome.get("files"), list):
             indexed = []
@@ -91,6 +93,24 @@ class AgentContext:
         digest_list = self.state.setdefault("digest", [])
         digest_list.append(digest)
         del digest_list[:-40]
+        if evidence:
+            evidence_list = self.state.setdefault("evidence", [])
+            evidence_list.append(evidence)
+            while len(evidence_list) > 12 or sum(len(item.get("excerpt", "")) for item in evidence_list) > 6000:
+                evidence_list.pop(0)
+
+    def _evidence_entry(self, action, args, outcome):
+        """Keep a compact excerpt of tool evidence when raw sources are evicted."""
+        if action != "call_mcp_tool" or not outcome.get("ok", True):
+            return None
+        content = outcome.get("content")
+        if not isinstance(content, str) or not content.strip():
+            return None
+        return {
+            "tool": f'{args.get("server", "?")}/{args.get("tool", "?")}',
+            "arguments": self._digest_text(args.get("arguments"), 120),
+            "excerpt": content[:500],
+        }
 
     @staticmethod
     def _digest_text(value, limit=120):
