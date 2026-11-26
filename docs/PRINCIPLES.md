@@ -37,4 +37,6 @@
 
 - 2026-11-26：已移除 MADD 的 `checklist_file` 硬闸门和每题 case-code 提示；
 - 改为在 `organization/{hybrid,single,centralized,decentralized}/SKILL.md` 中加入通用“最终完成度复核”软提示；
-- 历史 run 中的 `input/CHECKLIST.json` 只是当时产物，不再用于新 run。
+- 历史 run 中的 `input/CHECKLIST.json` 只是当时产物，不再用于新 run；
+- 2026-11-26 通用完整性版（无 checklist、无每题 case 提示）实测 **0.950 / 185k 输入**，coverage 0.8；
+  作为当前推荐方向，优先于依赖硬清单的 0.95 版本。
