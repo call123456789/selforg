@@ -107,7 +107,7 @@ def load_config(path):
     config = dict(document.get("run", {}))
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
-               "protect_hidden_answers", "organization", "shared_workspace", "checklist_file",
+               "protect_hidden_answers", "organization", "shared_workspace",
                "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
@@ -132,11 +132,6 @@ def load_config(path):
             raise Conflict(f"run.{name} must be an integer >= {minimum}")
     if organization == "single":
         config["max_agents"] = 1
-    checklist_file = config.get("checklist_file")
-    if checklist_file is not None:
-        if (not isinstance(checklist_file, str) or not checklist_file.startswith("input/")
-                or ".." in Path(checklist_file).parts):
-            raise Conflict("run.checklist_file must be a relative JSON path under input/")
     if not 1 <= config["max_agents"] <= 32 or config["workers"] > config["max_agents"] or config["max_tasks"] > 1000:
         raise Conflict("Use max_agents=1–32, workers<=max_agents and max_tasks<=1000")
     validation = document.get("validation")

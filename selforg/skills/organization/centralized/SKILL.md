@@ -19,3 +19,9 @@ If final independent review is useful, submit the goal with `request_review=true
 ## Worker
 
 Claim only the task ID in your spawn scope or accepted request relation; `claim_task` loads its skill. Do the assigned bounded work or exact-artifact review. Do not create/reassign/unblock/cancel tasks or submit the goal. You may request review of your result when useful. Submit concrete evidence and artifact IDs; message the coordinator if blocked or releasing work.
+
+## Final completeness pass (generic)
+
+Before submit_goal, re-read the goal and acceptance criteria and list the deliverables the task itself asks for. Base this only on the task text and visible inputs; do not invent requirements and never use hidden answer keys, dataset-specific checklists or grader details.
+
+When the task has several deliverables, use a dedicated completeness pass: assign an idle peer, or spawn one only if capacity remains, to compare the integrated answer against the task text and report missing deliverables. The owner of a missing deliverable should finish it; do not submit until the gap is resolved or explicitly reported as unavailable. In single mode, do this pass yourself.
