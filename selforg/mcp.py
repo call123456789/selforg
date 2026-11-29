@@ -186,6 +186,7 @@ class _Pool:
         self.servers: dict[str, _Server] = {}
         self.lock = threading.RLock()
         self.cache_enabled = bool(config.get("cache_calls", True))
+        self.cache_generation = bool(config.get("cache_generation", False))
         self._cache: dict[tuple, str] = {}
         self.blocked_tools = {str(item) for item in (config.get("blocked_tools") or [])}
         self.path_allow_prefixes = [str(item) for item in (config.get("path_allow_prefixes") or [])]
@@ -311,7 +312,7 @@ class _Pool:
             message = f"Tool call rejected: path {path!r} {reason}"
             self._record(agent, server, tool, arguments, False, 0, message, 0, None)
             raise McpError(message)
-        cacheable = self.cache_enabled and "generate" not in tool.lower()
+        cacheable = self.cache_enabled and (self.cache_generation or "generate" not in tool.lower())
         cache_key = (server, tool, json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str))
         if cacheable:
             with self.lock:
