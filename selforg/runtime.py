@@ -245,7 +245,8 @@ def build_prompt(store, agent, config=None, started=None):
     if len(checklist) >= 2 and len(snapshot["agents"]) < 2:
         coordination["required_action"] = (
             "Only one agent exists for a multi-deliverable goal. Spawn one peer now with a concrete "
-            "brief for one deliverable (pass a task_id if you created a task); do not complete both parts alone.")
+            "brief for one deliverable; do not create a task-board task for this simple split and do "
+            "not complete both parts alone.")
     return "\n\n".join([
         RULES, "ORGANIZATION SKILL\n" + skill_text("self-organize", organization),
         "COORDINATION (data)\n" + json.dumps(coordination, ensure_ascii=False),
