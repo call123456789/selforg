@@ -173,6 +173,8 @@ class _Pool:
             raise McpError("Unknown MCP server(s): " + ", ".join(unknown))
         self.servers: dict[str, _Server] = {}
         self.lock = threading.RLock()
+        self.cache_enabled = bool(config.get("cache_calls", True))
+        self._cache: dict[tuple, str] = {}
 
     def _spec(self, name: str) -> tuple[list[str], dict[str, str]]:
         entry = self.catalog[name]
@@ -246,6 +248,17 @@ class _Pool:
             raise McpError("arguments must be a JSON object")
         if server not in self.names:
             raise McpError(f"Server {server!r} is not enabled; enabled servers: {', '.join(self.names)}")
+        cacheable = self.cache_enabled and "generate" not in tool.lower()
+        cache_key = (server, tool, json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str))
+        if cacheable:
+            with self.lock:
+                cached = self._cache.get(cache_key)
+            if cached is not None:
+                text = cached + "\n\n[cached: an identical call already ran in this run]"
+                self._record(agent, server, tool, arguments, True, 0, "", len(text), None)
+                return {"server": server, "tool": tool, "ok": True, "is_error": False,
+                        "duration_ms": 0, "characters": len(text), "full_output": None,
+                        "cached": True, "content": text}
         started = time.monotonic()
         error_text = ""
         text = ""
@@ -264,6 +277,10 @@ class _Pool:
             error_text = str(exc)
             text = error_text
         duration_ms = int((time.monotonic() - started) * 1000)
+        if cacheable and not is_error:
+            with self.lock:
+                if len(self._cache) < 500:
+                    self._cache[cache_key] = text
         full_output = None
         if len(text) > self.max_output_chars:
             stamp = f"{int(time.time() * 1000)}-{server}-{tool}".replace(os.sep, "_")

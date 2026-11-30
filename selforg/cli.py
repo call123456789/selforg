@@ -107,7 +107,7 @@ def load_config(path):
     config = dict(document.get("run", {}))
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
-               "protect_hidden_answers", "organization", "shared_workspace"}
+               "protect_hidden_answers", "organization", "shared_workspace", "checklist_file"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
     organization = config.setdefault("organization", "hybrid")
@@ -125,6 +125,11 @@ def load_config(path):
             raise Conflict(f"run.{name} must be finite and positive")
     if organization == "single":
         config["max_agents"] = 1
+    checklist_file = config.get("checklist_file")
+    if checklist_file is not None:
+        if (not isinstance(checklist_file, str) or not checklist_file.startswith("input/")
+                or ".." in Path(checklist_file).parts):
+            raise Conflict("run.checklist_file must be a relative JSON path under input/")
     if not 1 <= config["max_agents"] <= 32 or config["workers"] > config["max_agents"] or config["max_tasks"] > 1000:
         raise Conflict("Use max_agents=1–32, workers<=max_agents and max_tasks<=1000")
     validation = document.get("validation")
@@ -163,7 +168,7 @@ def load_config(path):
     mcp = document.get("mcp", {})
     if not isinstance(mcp, dict):
         raise Conflict("mcp must be a configuration table")
-    if set(mcp) - {"enabled", "catalog", "servers", "python", "root", "timeout_seconds", "max_output_chars"}:
+    if set(mcp) - {"enabled", "catalog", "servers", "python", "root", "timeout_seconds", "max_output_chars", "cache_calls"}:
         raise Conflict("Unknown mcp configuration field")
     if mcp:
         if type(mcp.get("enabled", False)) is not bool:
@@ -180,6 +185,8 @@ def load_config(path):
             max_output = mcp.get("max_output_chars", 12000)
             if type(max_output) is not int or max_output < 1000:
                 raise Conflict("mcp.max_output_chars must be an integer >= 1000")
+            if type(mcp.get("cache_calls", True)) is not bool:
+                raise Conflict("mcp.cache_calls must be true or false")
     config["mcp"] = mcp
     if "agents" in document:
         agents = document["agents"]
