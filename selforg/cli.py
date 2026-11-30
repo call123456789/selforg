@@ -169,7 +169,8 @@ def load_config(path):
     mcp = document.get("mcp", {})
     if not isinstance(mcp, dict):
         raise Conflict("mcp must be a configuration table")
-    if set(mcp) - {"enabled", "catalog", "servers", "python", "root", "timeout_seconds", "max_output_chars", "cache_calls"}:
+    if set(mcp) - {"enabled", "catalog", "servers", "python", "root", "timeout_seconds", "max_output_chars", "cache_calls",
+                   "blocked_tools", "path_allow_prefixes", "path_deny_markers"}:
         raise Conflict("Unknown mcp configuration field")
     if mcp:
         if type(mcp.get("enabled", False)) is not bool:
@@ -188,6 +189,10 @@ def load_config(path):
                 raise Conflict("mcp.max_output_chars must be an integer >= 1000")
             if type(mcp.get("cache_calls", True)) is not bool:
                 raise Conflict("mcp.cache_calls must be true or false")
+            for name in ("blocked_tools", "path_allow_prefixes", "path_deny_markers"):
+                value = mcp.get(name, [])
+                if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+                    raise Conflict(f"mcp.{name} must be a list of non-empty strings")
     config["mcp"] = mcp
     if "agents" in document:
         agents = document["agents"]

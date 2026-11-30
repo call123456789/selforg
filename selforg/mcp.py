@@ -33,6 +33,18 @@ def _truthy_env(value: str) -> str:
     return os.path.expandvars(value)
 
 
+def _iter_strings(value):
+    """Yield every string nested in a JSON-like tool-argument value."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _iter_strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _iter_strings(item)
+
+
 class _Server:
     def __init__(self, name: str, argv: list[str], env: dict[str, str], cwd: Path,
                  log_path: Path, timeout: float):
@@ -175,6 +187,10 @@ class _Pool:
         self.lock = threading.RLock()
         self.cache_enabled = bool(config.get("cache_calls", True))
         self._cache: dict[tuple, str] = {}
+        self.blocked_tools = {str(item) for item in (config.get("blocked_tools") or [])}
+        self.path_allow_prefixes = [str(item) for item in (config.get("path_allow_prefixes") or [])]
+        self.path_deny_markers = [str(item).casefold() for item in (config.get("path_deny_markers") or [])]
+        self.path_guard = bool(self.path_allow_prefixes or self.path_deny_markers)
 
     def _spec(self, name: str) -> tuple[list[str], dict[str, str]]:
         entry = self.catalog[name]
@@ -209,6 +225,29 @@ class _Pool:
             self.servers[name] = server
             return server
 
+    def _path_violation(self, arguments: dict):
+        """Reject obvious attempts to read or write outside the run's data roots."""
+        if not self.path_guard:
+            return None
+        roots = [os.path.realpath(self.workspace), os.path.realpath(self.run_dir / "input")]
+        roots += [os.path.realpath(prefix) for prefix in self.path_allow_prefixes]
+        for value in _iter_strings(arguments):
+            text = value.strip()
+            if not text:
+                continue
+            lowered = text.casefold()
+            for marker in self.path_deny_markers:
+                if marker and marker in lowered:
+                    return text, "matches a protected path marker"
+            parts = Path(text).parts
+            if ".." in parts:
+                return text, "contains parent traversal"
+            if text.startswith(("/", "~")):
+                target = os.path.realpath(os.path.expanduser(text))
+                if not any(target == root or target.startswith(root + os.sep) for root in roots):
+                    return text, "is outside the allowed roots"
+        return None
+
     def list_tools(self, query: str | None = None, server: str | None = None) -> dict:
         rows: list[dict] = []
         errors: list[dict] = []
@@ -223,6 +262,8 @@ class _Pool:
                 continue
             for tool in tools:
                 tool_name = str(tool.get("name") or "")
+                if tool_name in self.blocked_tools:
+                    continue
                 description = str(tool.get("description") or "")
                 if needle and needle not in (name + " " + tool_name + " " + description).lower():
                     continue
@@ -248,6 +289,16 @@ class _Pool:
             raise McpError("arguments must be a JSON object")
         if server not in self.names:
             raise McpError(f"Server {server!r} is not enabled; enabled servers: {', '.join(self.names)}")
+        if tool in self.blocked_tools:
+            message = f"Tool {tool!r} is blocked by the operator"
+            self._record(agent, server, tool, arguments, False, 0, message, 0, None)
+            raise McpError(message)
+        violation = self._path_violation(arguments)
+        if violation is not None:
+            path, reason = violation
+            message = f"Tool call rejected: path {path!r} {reason}"
+            self._record(agent, server, tool, arguments, False, 0, message, 0, None)
+            raise McpError(message)
         cacheable = self.cache_enabled and "generate" not in tool.lower()
         cache_key = (server, tool, json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str))
         if cacheable:
