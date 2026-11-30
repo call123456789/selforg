@@ -194,7 +194,9 @@ def budget_projection(snapshot, config, started):
         "decisions_used": snapshot.get("decisions"),
         "max_decisions": config.get("max_decisions"),
         "rule": ("When less than 25% of the wall-clock budget remains, stop exploring and submit the "
-                 "best complete answer. An unsubmitted goal scores zero."),
+                 "best complete answer. Before submit_goal, re-read the task statement and verify every "
+                 "requested deliverable is present; do not submit after only the first one. An unsubmitted "
+                 "goal scores zero."),
     }
 
 
