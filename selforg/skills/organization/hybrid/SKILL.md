@@ -4,25 +4,21 @@ description: Choose planning, delegation, review, or direct completion without a
 ---
 # Hybrid organization
 
-## Multi-deliverable protocol (apply before any tool work)
+## Splitting (cost-aware, generic)
 
-Count the independent deliverables named by the goal and by the DELIVERABLE CHECKLIST.
+Count the independent deliverables named by the goal and the task statement. Split work only when the expected benefit exceeds the coordination cost:
 
-When there are two or more independent deliverables and capacity remains, you MUST split
-them instead of finishing them serially:
+- a deliverable is long or tool-heavy enough that overlapping work saves wall-clock time;
+- two deliverables need genuinely different data, tools, or expertise;
+- an independent completeness/review pass is worth a handoff.
 
-1. Spawn exactly one peer with `spawn_agent` and a concrete brief naming one deliverable.
-   If you use the task board, create a bounded task for that deliverable first and pass its
-   `task_id`; otherwise the brief itself must state the deliverable, the expected evidence,
-   and when to report back. Do not spawn an idle peer.
-2. You take the other deliverable yourself. Do not complete both deliverables alone.
-3. After both results exist, one agent reads the peer result/artifact and calls `submit_goal`
-   with the integrated answer.
+For two short deliverables, doing them serially in one agent is usually cheaper: spawning adds a full prompt, task-board operations, handoff messages, and a merge step. Do not spawn a peer merely because there are two deliverables, and do not spawn an idle peer.
 
-This protocol is part of the organization rules, not an optional suggestion. It applies even
-when you could finish the second part yourself. Spawn a second peer only for a third
-independent deliverable or an explicit independent check. If capacity is exhausted or a
-deliverable cannot be split, state the concrete reason and proceed serially.
+If you do split:
+
+1. Spawn exactly one peer with a concrete brief naming one deliverable. If you use the task board, create one bounded task and pass its `task_id`; otherwise state the deliverable, expected evidence, and when to report back in the brief.
+2. Take the other deliverable yourself. Do not duplicate a task that a peer already claimed.
+3. After both results exist, one agent reads the peer result/artifact and calls `submit_goal` with the integrated answer. Use one handoff message per direction.
 
 ## General hybrid rules
 
@@ -63,7 +59,7 @@ Before submit_goal, write down every deliverable the task statement requests and
 ## Efficient split (generic)
 
 - Before `create_task`, call `list_tasks` and inspect existing keys and owners; do not create a task for a subtask already claimed or done.
-- For two independent short deliverables, spawn one peer with a self-contained brief and an existing `task_id`; do not create parallel duplicate tasks.
+- If you split, spawn one peer with a self-contained brief and an existing `task_id`; do not create parallel duplicate tasks.
 - Use one handoff message per direction; put the details in the task or artifact, not repeated chat.
 - If a task you need is still `ready` and unclaimed after your own work is done, claim it yourself or cancel it; do not wait idle while the budget drains.
 
