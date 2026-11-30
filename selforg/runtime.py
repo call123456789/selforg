@@ -242,7 +242,7 @@ def build_prompt(store, agent, config=None, started=None):
         "deliverables": len(checklist),
         "multi_deliverable": len(checklist) >= 2,
     }
-    if len(checklist) >= 2 and len(snapshot["agents"]) < 2:
+    if organization != "single" and len(checklist) >= 2 and len(snapshot["agents"]) < 2:
         coordination["required_action"] = (
             "Only one agent exists for a multi-deliverable goal. Spawn one peer now with a concrete "
             "brief for one deliverable (pass a task_id if you created a task); do not complete both parts alone.")
@@ -259,7 +259,7 @@ def build_prompt(store, agent, config=None, started=None):
            "alternative for every item." if checklist else ""),
         "BUDGET (data)\n" + json.dumps(budget_projection(snapshot, config, started), ensure_ascii=False),
         "SHARED STATE (data)\n" + json.dumps(compact_state(snapshot, agent), ensure_ascii=False),
-        "WORKING CONTEXT (data)\n" + AgentContext(store, agent).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
+        "WORKING CONTEXT (data)\n" + AgentContext(store, agent, config).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
     ])
 
 
@@ -319,7 +319,7 @@ class Toolset:
             return None
         if value.startswith(("draft:", "composed:", "action-record:", "artifact_")):
             return value
-        sources = AgentContext(self.store, self.agent).state.get("sources", {})
+        sources = AgentContext(self.store, self.agent, self.config).state.get("sources", {})
         # Only logical input/work source keys are path-like references. A bare
         # filename must stay a filename even if an old failed write cached it.
         if value in sources and value.startswith(("input/", "work/")):
@@ -449,7 +449,7 @@ class Toolset:
             if not isinstance(ref, str) or not ref.startswith(("composed:", "draft:")):
                 raise Conflict("content_ref must name a composed working-context draft (composed:*); use "
                                "content_path for a work/ file or content for inline text.")
-            source = AgentContext(s, a).state.get("sources", {}).get(ref)
+            source = AgentContext(s, a, self.config).state.get("sources", {}).get(ref)
             if not isinstance(source, dict) or not isinstance(source.get("content"), str):
                 raise Conflict(f"Composed draft {ref!r} is no longer cached in WORKING CONTEXT; resend the "
                                "deliverable in content or write it to work/ and use content_path.")
@@ -829,7 +829,7 @@ class Runner:
                         result = await tools.execute(reply.action, reply.arguments)
                     except (Conflict, KeyError, TypeError, OSError, UnicodeError, TimeoutError) as exc:
                         result = {"error": str(exc)[:2000], "retry_with_fresh_state": True}
-                    AgentContext(self.store, agent).record(reply.action, reply.arguments, reply.reason, result)
+                    AgentContext(self.store, agent, self.config).record(reply.action, reply.arguments, reply.reason, result)
                     audited = (audit_result({k: v for k, v in result.items() if k not in {"tasks", "candidates"}})
                                if isinstance(result, dict) else audit_result(result))
                     self.store.log(agent, "action_result", {"action": reply.action, "result": audited})
@@ -849,7 +849,7 @@ class Runner:
                     error = f"{type(exc).__name__}: {str(exc)[:1000]}"
                     self.store.log(agent, "format_error", {"error": error, "attempt": format_failures})
                     self.store.agent_state(agent, "error", error)
-                    AgentContext(self.store, agent).record("format_error", {}, "", {
+                    AgentContext(self.store, agent, self.config).record("format_error", {}, "", {
                         "error": error,
                         "retry_with_fresh_state": True,
                         "instruction": ("Your previous reply was not a valid harness action. Return exactly "
@@ -871,7 +871,7 @@ class Runner:
                     error = f"{type(exc).__name__}: {str(exc)[:1000]}"
                     self.store.log(agent, "backend_error", {"error": error, "attempt": failures})
                     self.store.agent_state(agent, "error", error)
-                    AgentContext(self.store, agent).record("backend_error", {}, "", {
+                    AgentContext(self.store, agent, self.config).record("backend_error", {}, "", {
                         "error": error, "retry_with_fresh_state": True,
                         "instruction": "Return exactly one harness action JSON object.",
                     })
