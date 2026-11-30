@@ -11,16 +11,13 @@ Count the independent deliverables named by the goal and by the DELIVERABLE CHEC
 When there are two or more independent deliverables and capacity remains, you MUST split
 them instead of finishing them serially:
 
-1. Spawn exactly one peer with `spawn_agent` and a concrete brief naming one deliverable,
-   the expected evidence, and when to report back. Do not spawn an idle peer.
-2. Do NOT create task-board tasks for this simple two-part split; the brief is the assignment.
-   Task-board tasks are for longer multi-step chains where lease/ownership tracking is needed,
-   and a ready task no one claims blocks `submit_goal`.
-3. You take the other deliverable yourself. Do not complete both deliverables alone.
-4. If the peer is idle, blocked, or has not produced its deliverable when your part is done,
-   take over that deliverable yourself and finish it; do not wait indefinitely.
-5. Integrate both results and call `submit_goal` with the unified answer. Close or cancel any
-   task-board task you did create before submitting.
+1. Spawn exactly one peer with `spawn_agent` and a concrete brief naming one deliverable.
+   If you use the task board, create a bounded task for that deliverable first and pass its
+   `task_id`; otherwise the brief itself must state the deliverable, the expected evidence,
+   and when to report back. Do not spawn an idle peer.
+2. You take the other deliverable yourself. Do not complete both deliverables alone.
+3. After both results exist, one agent reads the peer result/artifact and calls `submit_goal`
+   with the integrated answer.
 
 This protocol is part of the organization rules, not an optional suggestion. It applies even
 when you could finish the second part yourself. Spawn a second peer only for a third
