@@ -821,15 +821,18 @@ class Runner:
                     reply = await backend.decide(prompt, tools.workspace)
                     self.store.record_usage(agent, reply.usage)
                     format_failures = 0
+                    logged_arguments = ({k: v for k, v in reply.arguments.items() if k != "content"}
+                                        if isinstance(reply.arguments, dict) else reply.arguments)
                     self.store.log(agent, "decision", {"action": reply.action, "reason": reply.reason[:1000],
-                        "arguments": {k: v for k, v in reply.arguments.items() if k != "content"}})
+                        "arguments": logged_arguments})
                     try:
                         result = await tools.execute(reply.action, reply.arguments)
                     except (Conflict, KeyError, TypeError, OSError, UnicodeError, TimeoutError) as exc:
                         result = {"error": str(exc)[:2000], "retry_with_fresh_state": True}
                     AgentContext(self.store, agent).record(reply.action, reply.arguments, reply.reason, result)
-                    self.store.log(agent, "action_result", {"action": reply.action,
-                        "result": audit_result({k: v for k, v in result.items() if k not in {"tasks", "candidates"}})})
+                    audited = (audit_result({k: v for k, v in result.items() if k not in {"tasks", "candidates"}})
+                               if isinstance(result, dict) else audit_result(result))
+                    self.store.log(agent, "action_result", {"action": reply.action, "result": audited})
                     failures = 0
                     if self.store.snapshot(agent)["status"] == "completed":
                         self.reason = "completed"
@@ -883,6 +886,39 @@ class Runner:
             with suppress(asyncio.CancelledError):
                 await heart
 
+    async def watch_stalled_tasks(self):
+        """Release a claimed task when its owner has made no logged progress for a while.
+
+        A peer stuck in a long backend or MCP call keeps its lease alive through the
+        heartbeat but stops emitting decisions. Without this watchdog the other agent
+        can neither submit that task nor submit the goal, because the task stays
+        claimed until the whole run's time budget ends.
+        """
+        interval = max(5.0, float(self.config.get("idle_recheck_seconds", 15)))
+        threshold = float(self.config.get("task_stall_seconds", 600))
+        while not self.stop.is_set():
+            await asyncio.sleep(interval)
+            snapshot = self.store.snapshot()
+            if snapshot["goal"]["status"] != "ready":
+                continue
+            now = time.time()
+            for task in snapshot["tasks"]:
+                if task["status"] != "claimed" or not task.get("owner"):
+                    continue
+                last = self.store.last_activity(task["owner"])
+                if last is None or now - last < threshold:
+                    continue
+                try:
+                    self.store.release(task["owner"], task["id"], task["lease"] or 0,
+                        f"Released by harness after {round(now-last)}s without agent activity; "
+                        "another agent may claim and finish it")
+                except Conflict:
+                    continue
+                self.store.log("harness", "task_stall_release",
+                               {"task_id": task["id"], "owner": task["owner"],
+                                "idle_seconds": round(now-last)})
+                await self.notify()
+
     async def deadline_warning(self):
         """Nudge every peer once when only 20% of the wall-clock budget remains."""
         budget = float(self.config.get("max_seconds", 1800))
@@ -903,6 +939,7 @@ class Runner:
         for agent in self.backends:
             self.start_worker(agent)
         monitor = asyncio.create_task(self.watch_liveness())
+        stall_watch = asyncio.create_task(self.watch_stalled_tasks())
         deadline_task = asyncio.create_task(self.deadline_warning())
         stopping = asyncio.create_task(self.stop.wait())
         roster_update = None
@@ -932,6 +969,7 @@ class Runner:
             self.stop.set()
             await self.notify()
             monitor.cancel()
+            stall_watch.cancel()
             deadline_task.cancel()
             stopping.cancel()
             if roster_update is not None:
