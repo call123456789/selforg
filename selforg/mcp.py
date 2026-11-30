@@ -248,7 +248,12 @@ class _Pool:
                     return text, "is outside the allowed roots"
         return None
 
-    def list_tools(self, query: str | None = None, server: str | None = None) -> dict:
+    def list_tools(self, query: str | None = None, server: str | None = None,
+                   offset: int = 0, limit: int = 40) -> dict:
+        if type(offset) is not int or offset < 0:
+            raise McpError("offset must be a non-negative integer")
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise McpError("limit must be an integer between 1 and 200")
         rows: list[dict] = []
         errors: list[dict] = []
         needle = (query or "").strip().lower()
@@ -281,7 +286,14 @@ class _Pool:
                     "required": list(schema.get("required") or []),
                 })
         rows.sort(key=lambda row: (row["server"], row["tool"]))
-        return {"tools": rows[:40], "total": len(rows), "truncated": len(rows) > 40,
+        servers = {}
+        for row in rows:
+            servers[row["server"]] = servers.get(row["server"], 0) + 1
+        page = rows[offset:offset + limit]
+        return {"tools": page, "total": len(rows), "offset": offset,
+                "truncated": offset + limit < len(rows), "servers": servers,
+                "hint": ("Result is paginated. Use server or query to narrow it; use offset/limit to page."
+                         if offset + limit < len(rows) else ""),
                 "errors": errors}
 
     def call_tool(self, agent: str, server: str, tool: str, arguments: dict) -> dict:
@@ -415,9 +427,10 @@ class McpTools:
         self._pool = pool
         return pool
 
-    async def list_tools(self, query: str | None = None, server: str | None = None) -> dict:
+    async def list_tools(self, query: str | None = None, server: str | None = None,
+                         offset: int = 0, limit: int = 40) -> dict:
         try:
-            return await asyncio.to_thread(self._get_pool().list_tools, query, server)
+            return await asyncio.to_thread(self._get_pool().list_tools, query, server, offset, limit)
         except McpError as exc:
             raise McpError(str(exc)) from exc
 

@@ -565,7 +565,8 @@ class Toolset:
             if self.mcp is None:
                 raise Conflict("Scientific MCP tools are disabled by the operator")
             try:
-                return await self.mcp.list_tools(args.get("query"), args.get("server"))
+                return await self.mcp.list_tools(args.get("query"), args.get("server"),
+                                                  args.get("offset", 0), args.get("limit", 40))
             except McpError as exc:
                 raise Conflict(str(exc)) from exc
         if action == "call_mcp_tool":

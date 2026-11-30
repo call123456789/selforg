@@ -27,7 +27,7 @@ TOOLS = {
     "write_file": "{path,content}: write within your private work/ directory; submit remains necessary to share results",
     "run_command": "{argv:[program,arg,...]}: optional operator-enabled local tool; no shell interpolation; output and duration bounded",
     "wait": "{reason}: no useful eligible work now; sleep without model calls until a shared-state change or bounded recheck",
-    "list_mcp_tools": "{query?:text,server?:name}: list the scientific MCP tools the operator enabled, with their argument schemas; discover before calling one",
+    "list_mcp_tools": "{query?:text,server?:name,offset?:0,limit?:40}: list the scientific MCP tools the operator enabled, with their argument schemas; results are paginated and report a server->count index; discover before calling one",
     "call_mcp_tool": "{server,tool,arguments}: run one enabled scientific MCP tool; arguments is a JSON object; large results are saved under work/.mcp-results/",
 }
 
@@ -107,7 +107,7 @@ FIELDS = {
     "write_file": (("path", "content"), ()),
     "run_command": (("argv",), ()),
     "wait": ((), ("reason",)),
-    "list_mcp_tools": ((), ("query", "server")),
+    "list_mcp_tools": ((), ("query", "server", "offset", "limit")),
     "call_mcp_tool": (("server", "tool", "arguments"), ()),
 }
 
