@@ -59,3 +59,11 @@ against the operator's acceptance criteria.
 Before submit_goal, re-read the goal and acceptance criteria and list the deliverables the task itself asks for. Base this only on the task text and visible inputs; do not invent requirements and never use hidden answer keys, dataset-specific checklists or grader details.
 
 Before submit_goal, write down every deliverable the task statement requests and verify each one appears in the final answer. Do not submit after only the first deliverable; if one is genuinely unavailable, state the concrete reason. When the task has several deliverables, use a dedicated completeness pass: assign an idle peer, or spawn one only if capacity remains, to compare the integrated answer against the task text and report missing deliverables. The owner of a missing deliverable should finish it; do not submit until the gap is resolved or explicitly reported as unavailable. In single mode, do this pass yourself.
+
+## Efficient split (generic)
+
+- Before `create_task`, call `list_tasks` and inspect existing keys and owners; do not create a task for a subtask already claimed or done.
+- For two independent short deliverables, spawn one peer with a self-contained brief and an existing `task_id`; do not create parallel duplicate tasks.
+- Use one handoff message per direction; put the details in the task or artifact, not repeated chat.
+- If a task you need is still `ready` and unclaimed after your own work is done, claim it yourself or cancel it; do not wait idle while the budget drains.
+
