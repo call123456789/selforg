@@ -102,12 +102,12 @@ def assert_answer_free_input(path):
 
 def load_config(path):
     document = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    if set(document) - {"run", "backend", "backend_profiles", "agents", "tools", "validation"}:
+    if set(document) - {"run", "backend", "backend_profiles", "agents", "tools", "validation", "mcp"}:
         raise Conflict("Unknown top-level configuration field")
     config = dict(document.get("run", {}))
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
-               "protect_hidden_answers", "organization"}
+               "protect_hidden_answers", "organization", "shared_workspace"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
     organization = config.setdefault("organization", "hybrid")
@@ -160,6 +160,27 @@ def load_config(path):
     timeout = tools.get("command_timeout_seconds", 60)
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
         raise Conflict("command_timeout_seconds must be finite and positive")
+    mcp = document.get("mcp", {})
+    if not isinstance(mcp, dict):
+        raise Conflict("mcp must be a configuration table")
+    if set(mcp) - {"enabled", "catalog", "servers", "python", "root", "timeout_seconds", "max_output_chars"}:
+        raise Conflict("Unknown mcp configuration field")
+    if mcp:
+        if type(mcp.get("enabled", False)) is not bool:
+            raise Conflict("mcp.enabled must be true or false")
+        if mcp.get("enabled"):
+            if not isinstance(mcp.get("catalog"), str) or not mcp["catalog"]:
+                raise Conflict("mcp.catalog must name the MCP server catalog JSON file")
+            servers = mcp.get("servers")
+            if not isinstance(servers, list) or not servers or not all(isinstance(s, str) and s for s in servers):
+                raise Conflict("mcp.servers must be a non-empty list of server names")
+            timeout = mcp.get("timeout_seconds", 600)
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+                raise Conflict("mcp.timeout_seconds must be finite and positive")
+            max_output = mcp.get("max_output_chars", 12000)
+            if type(max_output) is not int or max_output < 1000:
+                raise Conflict("mcp.max_output_chars must be an integer >= 1000")
+    config["mcp"] = mcp
     if "agents" in document:
         agents = document["agents"]
         if not isinstance(agents, list) or not 1 <= len(agents) <= config["max_agents"]:
@@ -182,6 +203,11 @@ def load_config(path):
     config["protect_hidden_answers"] = config.get("protect_hidden_answers", False)
     if type(config["protect_hidden_answers"]) is not bool:
         raise Conflict("run.protect_hidden_answers must be true or false")
+    config["shared_workspace"] = config.get("shared_workspace", False)
+    if type(config["shared_workspace"]) is not bool:
+        raise Conflict("run.shared_workspace must be true or false")
+    if config["shared_workspace"] and config["protect_hidden_answers"]:
+        raise Conflict("Shared workspaces cannot be combined with protect_hidden_answers")
     if config["protect_hidden_answers"]:
         if tools.get("allow_commands", False) or tools.get("allowed_commands", []):
             raise Conflict("Protected benchmark runs require tools.allow_commands=false and an empty allowed_commands list")

@@ -12,6 +12,7 @@ import signal
 import time
 
 from .protocol import FIELDS, RULES, TOOLS
+from .mcp import McpTools, McpError
 from .store import Conflict, Store
 from .backends import ReplyParseError, build_backend
 from .context import AgentContext
@@ -205,10 +206,15 @@ class Toolset:
     def __init__(self, store, agent, config, *, spawn=None):
         self.store, self.agent, self.config = store, agent, config
         self.spawn = spawn
-        self.workspace = store.root / "work" / agent
+        # A shared workspace lets every agent act on one task directory (containers,
+        # repositories, databases). The default keeps private per-agent workspaces.
+        self.shared = bool(config.get("shared_workspace", False))
+        self.workspace = store.root / "work" / ("shared" if self.shared else agent)
         if self.workspace.is_symlink() or self.workspace.parent.is_symlink():
             raise Conflict("Worker directories must not be symbolic links")
         self.workspace.mkdir(parents=True, exist_ok=True)
+        mcp_config = config.get("mcp") or {}
+        self.mcp = McpTools(mcp_config, store.root, self.workspace) if mcp_config.get("enabled") else None
 
     def _path(self, path, *, write=False):
         if not isinstance(path, str) or len(path) > 2000:
@@ -538,6 +544,20 @@ class Toolset:
             return {"path": self._logical_path(path), "characters": len(content)}
         if action == "run_command":
             return await self.run_command(args["argv"])
+        if action == "list_mcp_tools":
+            if self.mcp is None:
+                raise Conflict("Scientific MCP tools are disabled by the operator")
+            try:
+                return await self.mcp.list_tools(args.get("query"), args.get("server"))
+            except McpError as exc:
+                raise Conflict(str(exc)) from exc
+        if action == "call_mcp_tool":
+            if self.mcp is None:
+                raise Conflict("Scientific MCP tools are disabled by the operator")
+            try:
+                return await self.mcp.call_tool(a, args["server"], args["tool"], args["arguments"])
+            except McpError as exc:
+                raise Conflict(str(exc)) from exc
         if action == "wait":
             return {"status": "waiting", "reason": str(args.get("reason", ""))[:1000]}
         raise Conflict("Unsupported action")
