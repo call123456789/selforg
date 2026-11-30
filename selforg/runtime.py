@@ -185,37 +185,6 @@ def recovery_hint(snapshot):
     return None
 
 
-def checklist_items(root, config):
-    """Read the operator's required-deliverable checklist, if configured."""
-    relative = config.get("checklist_file") if isinstance(config, dict) else None
-    if not isinstance(relative, str) or not relative.startswith("input/"):
-        return []
-    path = root / relative
-    if not path.is_file() or path.is_symlink():
-        return []
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    if not isinstance(value, list):
-        return []
-    return [item.strip() for item in value if isinstance(item, str) and item.strip()][:12]
-
-
-def missing_checklist(items, content):
-    """Return checklist items that the submitted text does not mention.
-
-    An item may list synonyms separated by ``|``; any synonym is enough.
-    """
-    text = (content or "").lower()
-    missing = []
-    for item in items:
-        alternatives = [part.strip().lower() for part in item.split("|") if part.strip()]
-        if alternatives and not any(part in text for part in alternatives):
-            missing.append(item)
-    return missing
-
-
 def budget_projection(snapshot, config, started):
     elapsed = max(0.0, time.monotonic() - started) if started is not None else 0.0
     max_seconds = float(config.get("max_seconds", 1800))
@@ -225,8 +194,7 @@ def budget_projection(snapshot, config, started):
         "decisions_used": snapshot.get("decisions"),
         "max_decisions": config.get("max_decisions"),
         "rule": ("When less than 25% of the wall-clock budget remains, stop exploring and submit the "
-                 "best complete answer. Every deliverable-checklist item must appear explicitly in the "
-                 "final submit_goal content; an unsubmitted goal scores zero."),
+                 "best complete answer. An unsubmitted goal scores zero."),
     }
 
 
@@ -236,27 +204,13 @@ def build_prompt(store, agent, config=None, started=None):
     own = next(a for a in snapshot["agents"] if a["id"] == agent)
     mode = own["active_skill"]
     organization = snapshot["organization"]["mode"]
-    checklist = checklist_items(store.root, config)
-    coordination = {
-        "agents": len(snapshot["agents"]),
-        "deliverables": len(checklist),
-        "multi_deliverable": len(checklist) >= 2,
-    }
-    if organization != "single" and len(checklist) >= 2 and len(snapshot["agents"]) < 2:
-        coordination["required_action"] = (
-            "Only one agent exists for a multi-deliverable goal. Spawn one peer now with a concrete "
-            "brief for one deliverable (pass a task_id if you created a task); do not complete both parts alone.")
     return "\n\n".join([
         RULES, "ORGANIZATION SKILL\n" + skill_text("self-organize", organization),
-        "COORDINATION (data)\n" + json.dumps(coordination, ensure_ascii=False),
         "ACTIVE SKILL\n" + (skill_text(mode) if mode else "尚未选择；先判断哪种工作最有价值。"),
         "AVAILABLE ACTIONS\n" + json.dumps(TOOLS, ensure_ascii=False),
         "INPUT DIRECTORY (data)\n" + json.dumps(sorted(p.name + ("/" if p.is_dir() else "")
             for p in ((store.root / "input").iterdir() if (store.root / "input").is_dir() else []))[:100], ensure_ascii=False),
         "INPUT GUIDE (data)\n" + input_guide(store.root),
-        "DELIVERABLE CHECKLIST (data)\n" + json.dumps(checklist, ensure_ascii=False)
-        + ("\nEach item lists alternatives separated by |; the final answer must mention at least one "
-           "alternative for every item." if checklist else ""),
         "BUDGET (data)\n" + json.dumps(budget_projection(snapshot, config, started), ensure_ascii=False),
         "SHARED STATE (data)\n" + json.dumps(compact_state(snapshot, agent), ensure_ascii=False),
         "WORKING CONTEXT (data)\n" + AgentContext(store, agent, config).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
@@ -535,13 +489,6 @@ class Toolset:
             task = next((t for t in [snap["goal"], *snap["tasks"]] if t["id"] == task_id), None)
             if task is None:
                 raise self._unknown_task(snap, task_id)
-            if action == "submit_goal":
-                missing = missing_checklist(checklist_items(s.root, self.config), args.get("content", ""))
-                if missing:
-                    raise Conflict("Goal submission is missing required deliverable item(s): "
-                                   + "; ".join(missing)
-                                   + ". Cover every checklist item explicitly in the final content, then "
-                                     "call submit_goal again. Do not submit a partial answer.")
             check = await validate(self.config.get("validation"), s.root, task, args.get("content", ""))
             if check:
                 args["evidence"] = [*args.get("evidence", []), "Operator acceptance check: " + check]
@@ -929,8 +876,7 @@ class Runner:
             return
         self.store.recovery(
             "DEADLINE: less than 20% of the wall-clock budget remains. Stop exploring or re-running "
-            "tools and call submit_goal now with the best complete answer. The deliverable checklist "
-            "rejects partial content, so include every required item explicitly.")
+            "tools and call submit_goal now with the best complete answer.")
         await self.notify()
 
     async def run(self):

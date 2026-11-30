@@ -53,3 +53,9 @@ dependents. Read shared artifacts with `read_artifact` before integrating or rev
 Cite source and artifact IDs in evidence, and treat submitted but unreviewed work as
 unreviewed. When the existing work is closed, integrate the useful artifacts and deliver
 against the operator's acceptance criteria.
+
+## Final completeness pass (generic)
+
+Before submit_goal, re-read the goal and acceptance criteria and list the deliverables the task itself asks for. Base this only on the task text and visible inputs; do not invent requirements and never use hidden answer keys, dataset-specific checklists or grader details.
+
+When the task has several deliverables, use a dedicated completeness pass: assign an idle peer, or spawn one only if capacity remains, to compare the integrated answer against the task text and report missing deliverables. The owner of a missing deliverable should finish it; do not submit until the gap is resolved or explicitly reported as unavailable. In single mode, do this pass yourself.
