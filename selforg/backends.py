@@ -4,6 +4,7 @@ import asyncio, json, os, re, signal
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
+from .protocol import TOOLS, FIELDS
 
 MAX_OUTPUT = 2_000_000
 SYSTEM_PROMPT = ("You are an autonomous peer in a task-neutral multi-agent harness. "
@@ -25,17 +26,79 @@ class Reply:
     arguments: dict
     reason: str = ""
     usage: dict = field(default_factory=dict)
+    normalization: str | None = None
+
+
+def _close_containers(text):
+    """Only close unambiguous JSON containers; never invent strings or values."""
+    stack, quoted, escaped = [], False, False
+    for ch in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+        elif ch == '"':
+            quoted = True
+        elif ch in "{[":
+            stack.append(ch)
+        elif ch in "}]":
+            if not stack or stack.pop() != {"}": "{", "]": "["}[ch]:
+                return None
+    if quoted or not stack or not text.startswith("{"):
+        return None
+    return text + "".join({"{": "}", "[": "]"}[ch] for ch in reversed(stack))
 
 
 def parse_reply(text: str) -> Reply:
     text = text.strip()
     fence = re.fullmatch(r"```(?:json)?\s*\n?(.*?)\n?```", text, re.S | re.I)
     if fence: text = fence.group(1).strip()
-    try: obj = json.loads(text)
-    except (json.JSONDecodeError, TypeError) as exc: raise ReplyParseError("backend did not return a single JSON object") from exc
+    normalization = []
+    try:
+        obj = json.loads(text)
+    except (json.JSONDecodeError, TypeError) as exc:
+        obj = None
+        closed = _close_containers(text)
+        if closed:
+            try:
+                obj = json.loads(closed)
+                normalization.append("closed_containers")
+            except ValueError:
+                pass
+        if obj is None:
+            # A tool-name line followed by its complete JSON arguments is one
+            # action, not prose from which the harness needs to infer intent.
+            first, separator, rest = text.partition("\n")
+            action = first.strip()
+            if separator and action in TOOLS:
+                rest = rest.strip()
+                if rest.startswith("arguments\n"):
+                    rest = rest[len("arguments\n"):].lstrip()
+                try:
+                    arguments, end = json.JSONDecoder().raw_decode(rest)
+                    tail = rest[end:].strip()
+                    if isinstance(arguments, dict) and (not tail or tail.startswith("reason\n")):
+                        obj = {"action": action, "arguments": arguments,
+                               "reason": tail[len("reason\n"):].strip() if tail else ""}
+                        normalization.append("tool_arguments_frame")
+                except ValueError:
+                    pass
+        if obj is None:
+            raise ReplyParseError("backend did not return a single JSON object") from exc
     if not isinstance(obj, dict) or not isinstance(obj.get("action"), str) or not obj["action"] or len(obj["action"]) > 128 or not isinstance(obj.get("arguments"), dict) or not isinstance(obj.get("reason", ""), str):
         raise ReplyParseError("backend JSON must contain action:string and arguments:object")
-    return Reply(obj["action"], obj["arguments"], obj.get("reason", ""))
+    arguments = dict(obj["arguments"])
+    reason = obj.get("reason", "")
+    if obj["action"] in FIELDS:
+        required, optional = FIELDS[obj["action"]]
+        if "reason" not in (*required, *optional) and isinstance(arguments.get("reason"), str):
+            nested = arguments.pop("reason")
+            reason = reason or nested
+            normalization.append("reason_to_envelope")
+    return Reply(obj["action"], arguments, reason, normalization=",".join(normalization) or None)
 
 def _normalize_usage(kind, usage):
     if not isinstance(usage, dict): return {}

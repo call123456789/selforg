@@ -385,6 +385,11 @@ class Toolset:
             hint = f" Did you mean {', '.join(near)}?" if near else ""
             raise Conflict(f"Unknown action {action!r}. Use a tool name from AVAILABLE ACTIONS directly in "
                            f'"action"; do not wrap it inside arguments.{hint}')
+        if action == "run_python" and set(args) == {"argv"}:
+            argv = args["argv"]
+            if (isinstance(argv, list) and len(argv) == 3 and argv[0] in {"python", "python3"}
+                    and argv[1] == "-c" and isinstance(argv[2], str)):
+                args = {"code": argv[2]}
         validate_arguments(action, args)
         s, a = self.store, self.agent
         args = dict(args)
@@ -834,6 +839,8 @@ class Runner:
                     prompt = build_prompt(self.store, agent, self.config, self.started)
                     reply = await backend.decide(prompt, tools.workspace)
                     self.store.record_usage(agent, reply.usage)
+                    if getattr(reply, "normalization", None):
+                        self.store.log(agent, "protocol_normalized", {"rules": reply.normalization})
                     format_failures = 0
                     logged_arguments = ({k: v for k, v in reply.arguments.items() if k != "content"}
                                         if isinstance(reply.arguments, dict) else reply.arguments)
