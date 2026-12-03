@@ -214,6 +214,8 @@ def build_prompt(store, agent, config=None, started=None):
         "INPUT DIRECTORY (data)\n" + json.dumps(sorted(p.name + ("/" if p.is_dir() else "")
             for p in ((store.root / "input").iterdir() if (store.root / "input").is_dir() else []))[:100], ensure_ascii=False),
         "INPUT GUIDE (data)\n" + input_guide(store.root),
+        "REVIEW POLICY (data)\n" + json.dumps({"require_peer_review": config.get("require_peer_review", False),
+            "instruction": "When required, submit_goal always requests independent review; the runner assigns a waiting peer or starts one. Rejected work reopens for repair. Review actual files and reports against public requirements."}),
         "BUDGET (data)\n" + json.dumps(budget_projection(snapshot, config, started), ensure_ascii=False),
         "SHARED STATE (data)\n" + json.dumps(compact_state(snapshot, agent), ensure_ascii=False),
         "WORKING CONTEXT (data)\n" + AgentContext(store, agent, config).render(include_inputs=bool(snapshot["mine"]) or organization == "single"),
@@ -553,7 +555,15 @@ class Toolset:
             check = await validate(self.config.get("validation"), s.root, task, args.get("content", ""))
             if check:
                 args["evidence"] = [*args.get("evidence", []), "Operator acceptance check: " + check]
+            if action == "submit_goal" and self.config.get("require_peer_review"):
+                args["request_review"] = True
             result = s.submit(a, **args) if action == "submit" else s.submit_goal(a, **args)
+            if (self.config.get("require_peer_review") and result.get("review_task_id") and self.spawn
+                    and snap["organization"]["mode"] in {"hybrid", "decentralized"}):
+                try:
+                    result["review_assignment"] = await self.spawn(review_task_id=result["review_task_id"])
+                except Conflict as exc:
+                    result["review_assignment"] = {"status": "pending", "reason": str(exc)}
             if check:
                 result["validation"] = check
             return result
@@ -680,6 +690,7 @@ class Runner:
         self.changed = asyncio.Condition()
         self.roster_changed = asyncio.Event()
         self.worker_tasks = {}
+        self.waiting_agents = set()
         self.stop = asyncio.Event()
         self.started = time.monotonic()
         self.reason = "paused"
@@ -724,9 +735,41 @@ class Runner:
         task.add_done_callback(lambda _task: self.roster_changed.set())
         self.roster_changed.set()
 
-    async def spawn_agent(self, creator, claim_task=False, **arguments):
+    async def spawn_agent(self, creator, claim_task=False, review_task_id=None, **arguments):
         if self.stop.is_set():
             raise Conflict("The runner is stopping")
+        if review_task_id:
+            snap = self.store.snapshot()
+            task = next(t for t in snap["tasks"] if t["id"] == review_task_id)
+            if task["status"] != "ready":
+                return {"status": task["status"], "reviewer_id": task["owner"]}
+            brief = ("Independently verify the final candidate against the public goal and acceptance. "
+                     "Read the exact artifact, then inspect and run checks on the actual workspace files, "
+                     "required entrypoints and generated reports. A summary claiming success is not proof. "
+                     "Reject with concrete repair instructions when a required file/check is missing or invalid. "
+                     "Use only public inputs and tools; do not access hidden graders. Do not modify the files "
+                     "you are reviewing. Call review on your held review task, not submit. After rejection, "
+                     "let the author repair the work; do not submit the goal on their behalf.")
+            for aid in sorted(self.waiting_agents):
+                if aid == creator:
+                    continue
+                peer = self.store.snapshot(aid)
+                scoped = next(t for t in peer["tasks"] if t["id"] == review_task_id)
+                if peer["mine"] or not scoped["claimable"]:
+                    continue
+                self.store.activate_skill(aid, "supervise")
+                self.store.claim(aid, review_task_id, lease_seconds=self.config.get("lease_seconds", 120))
+                self.store.send(creator, to=aid, task_id=review_task_id, text=brief)
+                self.store.log("harness", "review_assigned", {"agent_id": aid, "reused": True}, review_task_id)
+                await self.notify()
+                return {"status": "assigned", "reviewer_id": aid, "reused": True}
+            if snap["capacity"]["remaining"] < 1:
+                self.store.log("harness", "review_assignment_pending", {"reason": "No waiting peer or capacity"}, review_task_id)
+                return {"status": "pending", "reason": "Existing peers must finish their current action and claim the review"}
+            result = await self.spawn_agent(creator, claim_task=True, key="review:" + review_task_id,
+                reason="Independent candidate verification", task_id=review_task_id, brief=brief)
+            self.store.log("harness", "review_assigned", {"agent_id": result["agent_id"], "reused": False}, review_task_id)
+            return {"status": "assigned", "reviewer_id": result["agent_id"], "reused": False}
         member = self.store.spawn(creator, **arguments,
             allowed_backends=self.store.snapshot()["capacity"]["available_backends"],
             max_decisions=self.config.get("max_decisions", 200), max_tokens=self.config.get("max_tokens", 0))
@@ -862,7 +905,11 @@ class Runner:
                     if reply.action == "wait" and "error" not in result:
                         # Compare to the state observed BEFORE model inference: a
                         # message arriving while the model chose wait must wake it.
-                        await self.wait_for_change(observed_version)
+                        self.waiting_agents.add(agent)
+                        try:
+                            await self.wait_for_change(observed_version)
+                        finally:
+                            self.waiting_agents.discard(agent)
                 except ReplyParseError as exc:
                     # Invalid model output is a protocol error, not a dead backend:
                     # feed it back and retry with a fresh decision.

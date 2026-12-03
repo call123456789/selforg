@@ -107,7 +107,7 @@ def load_config(path):
     config = dict(document.get("run", {}))
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
-               "protect_hidden_answers", "organization", "shared_workspace",
+               "protect_hidden_answers", "organization", "shared_workspace", "require_peer_review",
                "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
@@ -132,6 +132,10 @@ def load_config(path):
             raise Conflict(f"run.{name} must be an integer >= {minimum}")
     if organization == "single":
         config["max_agents"] = 1
+    if type(config.setdefault("require_peer_review", False)) is not bool:
+        raise Conflict("require_peer_review must be boolean")
+    if config["require_peer_review"] and (organization not in {"hybrid", "decentralized"} or config["max_agents"] < 2):
+        raise Conflict("require_peer_review needs hybrid/decentralized and max_agents>=2")
     if not 1 <= config["max_agents"] <= 32 or config["workers"] > config["max_agents"] or config["max_tasks"] > 1000:
         raise Conflict("Use max_agents=1–32, workers<=max_agents and max_tasks<=1000")
     validation = document.get("validation")
