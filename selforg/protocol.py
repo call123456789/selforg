@@ -1,6 +1,8 @@
 """The small action surface shared by every backend and every worker."""
 
 TOOLS = {
+    "delegate_task": "{key,title,description,acceptance,kind:execute|supervise,brief?:text}: create a bounded task and start a peer already holding its lease in ONE action; durable keys make retries safe; use for implementation/critique split; do not delegate the same work twice",
+    "run_python": "{code:text}: execute a short Python program in the project root through the operator-enabled command sandbox; use plain project filenames, no work/ prefix, no shell quoting or heredocs",
     "spawn_agent": "{key,reason,backend?:profile_name,task_id?:id,brief?:text}: create a peer under the selected organization rules; defaults to your backend; selects only operator-configured profiles; idempotent per creator/key; shares team budgets and max_agents",
     "read_skill": "{name: plan|coordinate|supervise|execute}: read a work strategy explicitly; claim_task also loads the selected task strategy automatically",
     "create_task": "{key,title,description,acceptance,kind,dependencies?:[task_id],parent_id?:goal}: propose bounded work; keys are idempotent; inspect existing tasks first",
@@ -20,7 +22,7 @@ TOOLS = {
     "read_artifact": "{artifact_id,offset?:0,limit?:16000}: read immutable candidate/accepted content; reviews must read their exact artifact",
     "submit": "{task_id,lease?:integer,content?:text,content_path?:work/file,content_ref?:composed:*,summary,evidence:[text],request_review?:boolean=false}: publish the actual deliverable from exactly one of content (text), content_path (a file you wrote under work/), or content_ref (a composed:* draft already in WORKING CONTEXT); summary and evidence are metadata, not the deliverable; only request_review=true creates a peer review task and holds completion pending review",
     "review": "{task_id:review_task_id,lease?:integer,approve:boolean,feedback,evidence:[text]}: resolve the exact candidate; task_id must be the returned review task, never the original work task; ordinary supervise tasks use submit instead; rejection reopens original work",
-    "submit_goal": "{content?:text,content_path?:work/file,content_ref?:composed:*,summary,evidence:[text],request_review?:boolean=false}: deliver the final result from exactly one of content (text), content_path (work/ file), or content_ref (composed:* draft), once all existing tasks are closed and organization requirements are met; there is no task_id argument; request_review=true explicitly requests peer review if the mode permits",
+    "submit_goal": "{content?:text,content_path?:work/file,content_ref?:composed:*,files?:[work/path],summary,evidence:[text],request_review?:boolean=false}: deliver text or snapshot file deliverables; use files for large/binary artifacts, with content as optional short summary; content_path above the text limit becomes a file manifest; existing tasks must be closed; request_review=true requests independent review",
     "list_files": "{path?:input}: list operator input files or your own work directory; bare paths are relative to input/",
     "read_file": "{path,offset?:0,limit?:30000}: read UTF-8 input files or your own work files; bare paths are relative to input/; use read_artifact for team results",
     "read_files": "{paths:[relative_path]}: read up to 20 text files together, max 90000 characters total; each file max 30000 characters; results persist in working context",
@@ -80,6 +82,8 @@ with read_file when the returned preview is truncated.
 # Required and optional argument names for the action surface. The runtime uses
 # this to turn missing or mistyped arguments into actionable protocol errors.
 FIELDS = {
+    "delegate_task": (("key", "title", "description", "acceptance", "kind"), ("brief",)),
+    "run_python": (("code",), ()),
     "spawn_agent": (("key", "reason"), ("backend", "task_id", "brief")),
     "read_skill": (("name",), ()),
     "create_task": (("key", "title", "description", "acceptance"),
@@ -98,9 +102,9 @@ FIELDS = {
     "respond_message": (("message_id", "accept", "text"), ()),
     "ack_messages": (("ids",), ()),
     "read_artifact": (("artifact_id",), ("offset", "limit")),
-    "submit": (("task_id", "summary", "evidence"), ("content", "content_path", "content_ref", "lease", "request_review")),
+    "submit": (("task_id", "summary", "evidence"), ("content", "content_path", "content_ref", "files", "lease", "request_review")),
     "review": (("task_id", "approve", "feedback", "evidence"), ("lease",)),
-    "submit_goal": (("summary", "evidence"), ("content", "content_path", "content_ref", "request_review")),
+    "submit_goal": (("summary", "evidence"), ("content", "content_path", "content_ref", "files", "request_review")),
     "list_files": ((), ("path",)),
     "read_file": (("path",), ("offset", "limit")),
     "read_files": (("paths",), ()),

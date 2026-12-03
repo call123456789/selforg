@@ -244,7 +244,23 @@ class NativeBackend:
               "Do not use native tools.\nHarness context:\n"+prompt)
         raw=await _invoke(self.argv(workspace),full,workspace,self.timeout,True,self.kind)
         final, usage = _json_result(raw,self.kind)
-        reply=parse_reply(final); reply.usage=_normalize_usage(self.kind,usage)
+        try:
+            reply = parse_reply(final)
+        except ReplyParseError as exc:
+            exc.usage = _normalize_usage(self.kind, usage)
+            exc.stop_reason = None
+            for line in raw.splitlines():
+                try:
+                    event = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                msg = event.get("message", event)
+                if isinstance(msg, dict) and msg.get("role") == "assistant":
+                    exc.stop_reason = msg.get("stopReason", msg.get("stop_reason"))
+            raise
+        reply.usage=_normalize_usage(self.kind,usage)
         return reply
 
 class CommandBackend:

@@ -5,6 +5,7 @@ import asyncio
 from contextlib import contextmanager, suppress
 import difflib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -113,7 +114,7 @@ def validate_arguments(action, arguments):
                        f"{', '.join(sorted(allowed))}.")
     if action in {"submit", "submit_goal"}:
         deliverable = [name for name in ("content", "content_path", "content_ref") if name in arguments]
-        if len(deliverable) != 1:
+        if len(deliverable) > 1 or (not deliverable and "files" not in arguments):
             raise Conflict(f"{action} needs exactly one of content (the deliverable text), content_path "
                            "(a file you wrote under work/), or content_ref (a composed:* draft). summary and "
                            "evidence are metadata, not the deliverable.")
@@ -418,10 +419,63 @@ class Toolset:
                 raise Conflict("content_path must name a file you wrote under work/, for example "
                                "content_path='work/answer.md'. Use content for inline deliverable text.")
             try:
-                args["content"] = self._path(raw).read_text(encoding="utf-8")
+                path = self._path(raw)
+                if path.stat().st_size > 100000:
+                    args["files"] = [*args.get("files", []), raw]
+                else:
+                    args["content"] = path.read_text(encoding="utf-8")
             except FileNotFoundError as exc:
                 raise Conflict(f"content_path {raw!r} does not exist. Call write_file(path={raw!r}, content=...) "
                                "first, or send the deliverable in content.") from exc
+        if action in {"submit", "submit_goal"} and "files" in args:
+            paths = args.pop("files")
+            if not isinstance(paths, list) or not 1 <= len(paths) <= 20:
+                raise Conflict("files must contain 1 to 20 work/ paths")
+            manifest = []
+            for raw in paths:
+                if not isinstance(raw, str) or not raw.startswith("work/"):
+                    raise Conflict("File deliverables must be paths under work/")
+                path = self._path(raw)
+                if not path.is_file():
+                    raise Conflict(f"Deliverable is not a regular file: {raw}")
+                with path.open("rb") as stream:
+                    data = stream.read(32 * 1024 * 1024 + 1)
+                if len(data) > 32 * 1024 * 1024:
+                    raise Conflict("A file snapshot may not exceed 32 MiB")
+                digest = hashlib.sha256(data).hexdigest()
+                saved = s.root / "artifacts" / "files" / digest
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                if not saved.exists():
+                    temporary = saved.with_name(digest + "." + a + ".tmp")
+                    temporary.write_bytes(data)
+                    temporary.replace(saved)
+                manifest.append({"path": raw, "bytes": len(data), "sha256": digest,
+                                 "snapshot": str(saved.relative_to(s.root))})
+            body = args.get("content", args["summary"])
+            if not isinstance(body, str):
+                raise Conflict("File submission summary must be text")
+            args["content"] = body + "\n\nFILE DELIVERABLES\n" + json.dumps(manifest, ensure_ascii=False)
+        if action == "delegate_task":
+            if self.spawn is None:
+                raise Conflict("Delegation requires an active runner")
+            snap = s.snapshot(a)
+            if snap["organization"]["mode"] == "single":
+                raise Conflict("single organization: no peer delegation")
+            if args["kind"] not in {"execute", "supervise"}:
+                raise Conflict("delegate_task kind must be execute or supervise")
+            existing = next((x for x in snap["agents"] if x.get("parent_id") == a
+                             and x.get("spawn_key") == "delegate:" + args["key"]), None)
+            if not existing and snap["capacity"]["remaining"] < 1:
+                raise Conflict("Agent capacity reached; reuse an existing peer with send_message")
+            brief = args.pop("brief", args["description"][:4000])
+            task = s.create_task(a, **args)
+            try:
+                result = await self.spawn(key="delegate:" + args["key"], reason="Bounded delegation",
+                                          task_id=task["id"], brief=brief, claim_task=True)
+            except Conflict as exc:
+                raise Conflict(f"Delegation could not start: {exc}. Task {task['id']} is durable; "
+                               "inspect it or retry the same key, do not create a duplicate.") from exc
+            return {**result, "task_id": task["id"], "auto_claimed": True}
         if action == "spawn_agent":
             if self.spawn is None:
                 raise Conflict("Agent creation requires an active runner")
@@ -561,6 +615,11 @@ class Toolset:
             return {"path": self._logical_path(path), "characters": len(content)}
         if action == "run_command":
             return await self.run_command(args["argv"])
+        if action == "run_python":
+            code = args["code"]
+            if not isinstance(code, str) or not code.strip() or len(code) > 30000:
+                raise Conflict("code must be nonempty Python text, at most 30000 characters")
+            return await self.run_command(["python3", "-c", code])
         if action == "list_mcp_tools":
             if self.mcp is None:
                 raise Conflict("Scientific MCP tools are disabled by the operator")
@@ -660,7 +719,7 @@ class Runner:
         task.add_done_callback(lambda _task: self.roster_changed.set())
         self.roster_changed.set()
 
-    async def spawn_agent(self, creator, **arguments):
+    async def spawn_agent(self, creator, claim_task=False, **arguments):
         if self.stop.is_set():
             raise Conflict("The runner is stopping")
         member = self.store.spawn(creator, **arguments,
@@ -668,6 +727,11 @@ class Runner:
             max_decisions=self.config.get("max_decisions", 200), max_tokens=self.config.get("max_tokens", 0))
         aid = member["id"]
         already_started = aid in self.worker_tasks
+        if claim_task and member["task_id"] and not already_started:
+            scoped = next(t for t in self.store.snapshot(aid)["tasks"] if t["id"] == member["task_id"])
+            if scoped["status"] == "ready":
+                self.store.activate_skill(aid, scoped["kind"])
+                self.store.claim(aid, member["task_id"], lease_seconds=self.config.get("lease_seconds", 120))
         if aid not in self.backends:
             self.backends[aid] = self.backend_factory(self.profiles[member["backend_profile"]])
         self.start_worker(aid)
@@ -796,13 +860,20 @@ class Runner:
                     # Invalid model output is a protocol error, not a dead backend:
                     # feed it back and retry with a fresh decision.
                     format_failures += 1
+                    self.store.record_usage(agent, getattr(exc, "usage", {}))
                     error = f"{type(exc).__name__}: {str(exc)[:1000]}"
-                    self.store.log(agent, "format_error", {"error": error, "attempt": format_failures})
+                    stop_reason = getattr(exc, "stop_reason", None)
+                    self.store.log(agent, "format_error", {"error": error, "attempt": format_failures,
+                                                           "stop_reason": stop_reason})
                     self.store.agent_state(agent, "error", error)
                     AgentContext(self.store, agent, self.config).record("format_error", {}, "", {
                         "error": error,
                         "retry_with_fresh_state": True,
-                        "instruction": ("Your previous reply was not a valid harness action. Return exactly "
+                        "instruction": (("The previous reply hit its output limit. Use a SMALL action: "
+                                         "run_python with a short program or write a small patch; do not "
+                                         "regenerate whole source files or reread inputs. "
+                                         if stop_reason in {"length", "max_tokens"} else "")
+                                        + "Your previous reply was not a valid harness action. Return exactly "
                                         "ONE JSON object with action:string and arguments:object, without "
                                         "markdown; action must be a name from AVAILABLE ACTIONS."),
                     })

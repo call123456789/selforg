@@ -22,7 +22,7 @@ class SharedWorkspaceTests(unittest.TestCase):
         first = Toolset(self.store, "agent-1", config)
         second = Toolset(self.store, "agent-2", config)
         self.assertEqual(first.workspace, second.workspace)
-        self.assertEqual(first.workspace, self.root / "work" / "shared")
+        self.assertEqual(first.workspace, (self.root / "work" / "shared").resolve())
         # Both agents can act on the same file through their ordinary work path.
         path = first._path("work/report.md", write=True)
         path.write_text("shared", encoding="utf-8")
