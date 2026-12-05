@@ -7,8 +7,11 @@ description: Lead a bounded multi-agent team with independent analysis, implemen
 You are the lead and integrator of a team that must use at least four distinct agents. Capacity is
 limited but real: `max_agents=5` including you. The harness will reject `submit_goal` until at least
 four distinct agents have contributed a completed result (your goal submission counts as yours) and
-at least two different agents have authored completed `execute` results. Idle peers, plans,
-messages, and reviews that only check formatting do not satisfy this gate.
+at least two different agents have authored completed `execute` results. Supervise reports and
+format-only reviews do NOT count as execute work. Idle peers and messages do not count either.
+
+Mandatory shape: you plus three peers, with at least two peers owning `execute` tasks. Do not spawn
+three supervise peers and then try to deliver; that fails the gate.
 
 ## Start the team first
 
@@ -21,11 +24,14 @@ peer already holding that task. Use distinct `key` values and distinct output pa
    short report with measured evidence, not a summary of the task statement.
 2. `implementer-a` (`kind="execute"`): produce the strongest independent candidate in a distinct path
    (for example `work/candidate_a/...`). It must run public checks and submit its actual result.
-3. `implementer-b` (`kind="execute"` or `"supervise"`): build an independent alternative, or rigorously
-   test and repair the candidate against the actual acceptance criteria. If it only inspects, make it
-   a `supervise` task with concrete tests; if it writes code, use `execute`.
-4. Optional fifth: a domain specialist or second verifier. Prefer reusing an idle peer over spawning
-   just to fill capacity.
+3. `implementer-b` (`kind="execute"`, mandatory): build a second independent candidate, or a materially
+   different implementation/repair, in its own output path. It must submit an `execute` result; a
+   `supervise` report does not satisfy the two-execute gate.
+4. Optional fifth: a verifier or domain specialist. Prefer reusing an idle peer over spawning just to
+   fill capacity. You may also create a verifier `supervise` task for a peer after its execute work.
+
+Two `execute` tasks are mandatory. If one implementer stalls or its work is unusable, create another
+`execute` task and assign it to an idle peer; do not relax the gate.
 
 Give each peer a brief that names the public inputs, the exact output path, the checks to run, and the
 decision you need from it. Never give two peers the same output path. The reviewer must not modify the
@@ -45,7 +51,11 @@ spawn a replacement or assign the repair; do not wait for idle peers.
 
 - Confirm at least four distinct agents contributed: `list_agents`/`SHARED STATE` shows the current
   contributors and the team gate. If the gate is short, spawn or assign bounded work now.
-- Confirm at least two different agents authored completed `execute` results.
+- Confirm at least two different agents authored completed `execute` results. `supervise` reports do
+  not count. If only one execute author exists, create a new `execute` task and have an idle peer
+  claim and submit it before trying `submit_goal` again.
+- If `submit_goal` is rejected by the team gate, do NOT immediately retry it. Read the error, create
+  or assign the missing execute work, wait for that peer's submission, then retry once.
 - Read the exact final artifact and compare it with the public goal and acceptance. Run the required
   entrypoint and check the generated reports, not just console success.
 - Resolve every open task and review. Then call `submit_goal(request_review=true)`.

@@ -99,9 +99,10 @@ class Organization:
                     return ("team organization: delivery requires at least "
                             f"{required} distinct contributors (the submitting lead counts) and at least "
                             "two distinct execute-task authors; currently contributors: "
-                            f"{current}; execute authors: {done}. Spawn or assign bounded execute/supervise "
-                            "work and ensure each peer submits a concrete result. Idle peers, plans, messages "
-                            "and format-only reviews do not count.")
+                            f"{current}; execute authors: {done}. NOT READY: do not call submit_goal again "
+                            "until a second different agent submits an execute result. Create a new "
+                            "execute task and have an idle peer claim and submit it; supervise reports, plans, "
+                            "messages and format-only reviews do not count.")
         elif self.mode == "decentralized":
             if (action == "create_task" and kind == "plan") or (action == "claim_task" and task["kind"] == "plan"):
                 return "decentralized organization: propose bounded work and negotiate with peers; no global planning task"
