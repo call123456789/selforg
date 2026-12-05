@@ -699,6 +699,7 @@ class Runner:
         self.backend_factory = backend_factory
         self.changed = asyncio.Condition()
         self.roster_changed = asyncio.Event()
+        self.backend_slots = None
         self.worker_tasks = {}
         self.waiting_agents = set()
         self.stop = asyncio.Event()
@@ -890,7 +891,11 @@ class Runner:
                     return
                 try:
                     prompt = build_prompt(self.store, agent, self.config, self.started)
-                    reply = await backend.decide(prompt, tools.workspace)
+                    if self.backend_slots is None:
+                        reply = await backend.decide(prompt, tools.workspace)
+                    else:
+                        async with self.backend_slots:
+                            reply = await backend.decide(prompt, tools.workspace)
                     self.store.record_usage(agent, reply.usage)
                     if getattr(reply, "normalization", None):
                         self.store.log(agent, "protocol_normalized", {"rules": reply.normalization})
@@ -1019,6 +1024,8 @@ class Runner:
 
     async def run(self):
         self.prepare_roster()
+        parallel = self.config.get("max_parallel_backends", 0)
+        self.backend_slots = asyncio.Semaphore(parallel) if parallel else None
         self.store.set_status("running")
         for agent in self.backends:
             self.start_worker(agent)

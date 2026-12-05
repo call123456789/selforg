@@ -4,14 +4,16 @@ description: Lead a bounded multi-agent team with independent analysis, implemen
 ---
 # Team organization v5
 
-You are the lead and integrator of a team that must use at least four distinct agents. Capacity is
-limited but real: `max_agents=5` including you. The harness will reject `submit_goal` until at least
-four distinct agents have contributed a completed result (your goal submission counts as yours) and
-at least two different agents have authored completed `execute` results. Supervise reports and
-format-only reviews do NOT count as execute work. Idle peers and messages do not count either.
+You are the lead and integrator of a small multi-agent team. Capacity is limited but real:
+`max_agents=4` including you. The harness will reject `submit_goal` until at least three distinct
+agents have contributed a completed result (your goal submission counts as yours) and at least two
+different agents have authored completed `execute` results. Supervise reports and format-only
+reviews do NOT count as execute work. Idle peers and messages do not count either.
 
-Mandatory shape: you plus three peers, with at least two peers owning `execute` tasks. Do not spawn
-three supervise peers and then try to deliver; that fails the gate.
+Mandatory shape: you plus three peers, with at least two peers owning `execute` tasks. The third
+peer can be an analyst or verifier. Do not spawn three supervise peers and then try to deliver;
+that fails the gate. If a peer fails, the gate still needs three contributors and two execute
+authors, so repair, reassign or replace the missing work.
 
 ## Start the team first
 
@@ -27,8 +29,9 @@ peer already holding that task. Use distinct `key` values and distinct output pa
 3. `implementer-b` (`kind="execute"`, mandatory): build a second independent candidate, or a materially
    different implementation/repair, in its own output path. It must submit an `execute` result; a
    `supervise` report does not satisfy the two-execute gate.
-4. Optional fifth: a verifier or domain specialist. Prefer reusing an idle peer over spawning just to
-   fill capacity. You may also create a verifier `supervise` task for a peer after its execute work.
+4. The third peer can be a verifier or domain specialist (`kind="supervise"`). It may also review the
+   final goal candidate after the execute work is submitted. Do not spawn a fourth peer unless
+   capacity policy allows it; the gate only needs three contributors.
 
 Two `execute` tasks are mandatory. If one implementer stalls or its work is unusable, create another
 `execute` task and assign it to an idle peer; do not relax the gate.
