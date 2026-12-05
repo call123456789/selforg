@@ -70,11 +70,18 @@ class Store:
         finally:
             conn.close()
 
-    def initialize(self, goal, acceptance, *, max_tasks=100, max_agents=8, organization="hybrid"):
+    def initialize(self, goal, acceptance, *, max_tasks=100, max_agents=8, organization="hybrid",
+                   min_contributors=0):
         goal = nonempty(goal, "goal", 50000)
         acceptance = nonempty(acceptance, "acceptance", 20000)
         if error := setup_error(organization, 1, max_agents):
             raise Conflict(error)
+        if type(min_contributors) is not int or not 0 <= min_contributors <= 32:
+            raise Conflict("min_contributors must be an integer from 0 to 32")
+        if organization == "team" and min_contributors < 3:
+            raise Conflict("team organization requires min_contributors >= 3")
+        if min_contributors > max_agents:
+            raise Conflict("min_contributors cannot exceed max_agents")
         if organization == "single":
             max_agents = 1
         self.root.mkdir(parents=True, exist_ok=True)
@@ -121,7 +128,8 @@ class Store:
         with self.tx() as c:
             for key, value in {"status": "ready", "max_tasks": max_tasks, "max_agents": max_agents,
                                "decisions": 0, "usage": {},
-                               "organization": {"mode": organization, "coordinator_id": None}}.items():
+                               "organization": {"mode": organization, "coordinator_id": None,
+                                                "min_contributors": min_contributors}}.items():
                 self._meta(c, key, value)
             c.execute("""INSERT INTO tasks(id,task_key,kind,title,description,acceptance,status,
                       created_by,created_at,updated_at) VALUES('goal','goal','goal',?,?,?,'ready','operator',?,?)""",
@@ -246,7 +254,8 @@ class Store:
             if len(existing) > max_agents or len(seeds) > max_agents:
                 raise Conflict("max_agents is smaller than the persisted or initial roster")
             coordinator = seeds[0]["id"] if policy.mode == "centralized" else None
-            self._meta(c, "organization", {"mode": policy.mode, "coordinator_id": coordinator})
+            self._meta(c, "organization", {"mode": policy.mode, "coordinator_id": coordinator,
+                                           "min_contributors": policy.min_contributors})
             for seed in seeds:
                 aid = nonempty(seed["id"], "agent id", 64)
                 c.execute("INSERT OR IGNORE INTO agents(id,status,last_seen) VALUES(?,'pending',?)", (aid, self.clock()))

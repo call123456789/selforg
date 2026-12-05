@@ -147,6 +147,16 @@ def recovery_hint(snapshot):
             return (f"Centralized coordinator: assign ready execute task(s) {ids}. Spawn a worker with "
                     "task_id=<id> or send a task-scoped request; do not claim execute yourself.")
 
+    if organization.get("mode") == "team":
+        required = organization.get("min_contributors", 0)
+        names = organization.get("contributors", [])
+        if required and snapshot["goal"]["status"] == "ready" and len(names) < required:
+            current = ", ".join(names) if names else "none"
+            return (f"Team delivery needs at least {required} distinct contributors (the submitting lead "
+                    f"counts); currently {len(names)}: {current}. Spawn or assign bounded execute/supervise "
+                    "work now and make sure each peer submits a concrete result. Idle peers, plans, messages "
+                    "and format-only reviews do not count.")
+
     reviews = [t for t in tasks if t["status"] == "ready" and t.get("review_candidate_id")]
     if reviews:
         task = reviews[0]
