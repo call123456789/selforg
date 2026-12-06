@@ -959,7 +959,9 @@ class Runner:
                     # The backend error is visible and bounded; no invented completion.
                     failures += 1
                     error = f"{type(exc).__name__}: {str(exc)[:1000]}"
-                    self.store.log(agent, "backend_error", {"error": error, "attempt": failures})
+                    rate_limited = "rate limit" in error.lower() or "429" in error or "quota" in error.lower()
+                    self.store.log(agent, "backend_error", {"error": error, "attempt": failures,
+                                                            "rate_limited": rate_limited})
                     self.store.agent_state(agent, "error", error)
                     AgentContext(self.store, agent, self.config).record("backend_error", {}, "", {
                         "error": error, "retry_with_fresh_state": True,
@@ -970,7 +972,10 @@ class Runner:
                             with suppress(Conflict):
                                 self.store.release(agent, task["id"], task["lease"], "Worker backend unavailable")
                         return
-                    await asyncio.sleep(min(2 ** failures, 10))
+                    # Rate limits and exhausted quotas need a much longer pause than a parse
+                    # error; a short fixed backoff just burns attempts on a temporary limit.
+                    await asyncio.sleep(min(15 * failures, 120) if rate_limited
+                                        else min(2 ** failures, 10))
         finally:
             heart.cancel()
             with suppress(asyncio.CancelledError):

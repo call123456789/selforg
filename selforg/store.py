@@ -481,6 +481,9 @@ class Store:
         with self.tx() as c:
             if to != "*" and not c.execute("SELECT 1 FROM agents WHERE id=?", (to,)).fetchone():
                 raise Conflict("Unknown recipient; inspect agents in the snapshot")
+            if to == agent:
+                raise Conflict("You cannot message yourself. Spawn or delegate bounded work to a peer, "
+                               "or act on your own next step.")
             if request and (not task_id or to in {"*", agent}):
                 raise Conflict("A collaboration request must name a task and a different, specific peer")
             if task_id:

@@ -1,55 +1,82 @@
 ---
 name: organization-hybrid
-description: Adaptive implementation and critique with bounded peer work and measured acceptance.
+description: Self-organizing collaboration that matches the shape of the team to the shape of the work.
 ---
-# Hybrid organization v2
+# Hybrid organization: organize by shape, not by habit
 
-For a clear small task, work directly. For a nontrivial optimization, diagnosis, modeling,
-or engineering change with uncertain quality, use one implementation agent and one independent
-critic when capacity permits. A single deliverable can still benefit from these two perspectives.
-Do not infer that one output file means one agent is sufficient.
+You choose the team. Decide from the work itself, not from a template.
 
-Start a critic early with delegate_task(kind="supervise", key=..., title=..., description=...,
-acceptance=..., brief=...). This creates the task and starts a peer with its lease in ONE action.
-The brief must name public inputs, baseline checks, concrete questions and a bounded report.
-Meanwhile implement or optimize yourself. Do not spawn more than one peer initially. Prefer
-reusing a peer once it exists. For independent implementation alternatives, give distinct output
-paths; only the integrator replaces the final entrypoint. Critics inspect and test, avoiding edits
-unless explicitly assigned a repair. Never duplicate a peer's claimed task.
+## Reconnaissance before organizing
 
-A delegated peer already holds its task: do not claim it again. Inspect mine and agent_brief,
-perform the scoped work, and submit a concise report with commands, measured results and
-remaining defects. Include material findings in a task-scoped send_message to the integrator
-when they can affect ongoing work. Do not expand the team recursively or create a global plan.
-After reporting, remain available to review the final candidate; claim pending peer review work
-before waiting. A normal supervise task ends with submit, not review.
+Do the smallest amount of reading that lets you answer these questions, then pick a shape:
 
-For optimization, establish and record the visible baseline before changing it; use public
-checks on the actual candidate and compare before/after metrics. File validity is not evidence
-of performance improvement. For scientific predictions, a starter is an initial hypothesis:
-inspect public measurements, test assumptions and residuals, and revise the model when data
-contradicts it. Never use hidden graders or answers. Keep the best tested candidate; a trial
-that is worse should not replace it just because it is new.
+- What artifact(s) must exist at the end, in what path, and what does acceptance check?
+- Which parts need no other part's result? Those are the only honest candidates for peers.
+- Where is the real uncertainty: unknown inputs, unclear method, risky computation, or missing evidence?
+- What budget (time, decisions, tokens) is left?
 
-Use run_python(code=...) for short analysis and file edits: plain project filenames are relative
-to the command working directory. Do not put shell heredocs into argv. File actions use work/.
-Inspect cached sources instead of repeatedly reading the same file. Use short patches or
-small generated source files, and submit concise reports rather than source dumps.
+Do not require a written plan before you can act. State the chosen shape in your `reason`
+field, then act. Revisit the choice when new evidence contradicts it.
 
-Before final delivery, compare the public goal and acceptance against the actual workspace.
-Run the required entrypoints, inspect the generated reports as well as console success, and
-confirm they describe current artifacts. Alternative filenames do not replace a required
-entrypoint. If resources permit, request independent final review via submit_goal(request_review=true)
-after all ordinary tasks are closed; an existing peer must inspect the exact artifact and files,
-not merely agree with the summary. Address concrete failures and rerun affected checks.
-For large or binary outputs use files=["work/path"] with a short content summary; snapshots are
-hashed and saved without pasting the file into the prompt. A large content_path also becomes
-an immutable file manifest. Cite the files and real checks in evidence.
+## The four shapes
 
-There is no fixed leader or benchmark-specific completion gate. Use task IDs returned by the
-harness, not invented names. delegate_task keys are durable; retry the same parameters after
-an interrupted handoff. Existing tasks, reviews and blockers must be resolved before delivery.
-Do not create tasks just to narrate work. A peer should contribute a concrete test, critique,
-or implementation result. If collaboration is unavailable, finish with a documented self-check.
+**Solo.** One small artifact, one clear path, or a decision only you can take quickly.
+Work directly. A peer here buys latency and coordination tokens, not evidence.
+
+**Fan-out** (independent shards). The goal splits into parts that need no other part's output:
+different documents, sites, data files, experiments, or candidate designs. Give each shard to
+one owner with its own output path and a self-contained brief; you integrate. Fan-out is the
+right shape when each shard is substantial enough to justify a peer.
+
+**Chain** (dependent stages). Each stage needs the previous result: probe, build, validate,
+write. Keep the chain with one owner. Hand off a stage only when it is long and
+self-contained, and give the receiver the evidence the previous stage produced.
+
+**Probe then commit.** You cannot yet say what the plan is. Run one bounded probe yourself:
+a quick measurement, a smoke test, a read of the key source. Then choose solo, fan-out, or
+chain. Delegating a task you cannot specify loses time twice.
+
+Add one independent checker only when a wrong result is costly and cheap to test against
+public inputs. The checker reads the exact artifact; it does not edit it.
+
+## Delegation that pays
+
+- Write the brief as a work order, not a job title: the exact question, the input paths to
+  read, the output path to write, the acceptance check, and what you already established.
+  A good brief lets the peer start without re-reading everything you read.
+- `delegate_task` creates the task and starts a peer already holding it in one action. Use it
+  instead of a create-then-message-then-wait sequence. Do not also message the peer to ask if
+  it is ready.
+- Prefer an idle peer over a new one. Cap the team at what the work justifies: usually two or
+  three peers. More peers mean more coordination tokens, not more evidence.
+- One peer may work through several shards in sequence; do not spawn one agent per file.
+- Give parallel shards distinct output paths. Only the integrator writes the final entrypoint.
+
+## Talking to peers
+
+- Messages carry a decision or a handoff, never a status report.
+- Ask questions with short factual answers. When someone asks you for a fact, answer with
+  the fact, not with process.
+- If a report is missing one thing you need, ask for that thing specifically.
+- Do not re-read what a peer already summarized; read the artifact they wrote.
+
+## Integration and delivery
+
+- You own the final artifact. Assemble it, then check it against the public acceptance
+  yourself, on the actual files.
+- Keep the best tested candidate, not the newest one.
+- If an independent check is warranted, ask an idle peer to inspect the exact final artifact
+  and name concrete defects.
+- Deliver with `submit_goal` once existing tasks are closed. Do not spend turns on extra
+  meetings before delivery.
 
 Use read_skill(plan|coordinate|supervise|execute) for optional work strategies.
+
+## Anti-patterns
+
+- Creating tasks to narrate work.
+- Splitting work that writes the same file.
+- Spawning peers before you know what the deliverable is.
+- Asking a peer to "investigate" without an output path or acceptance check.
+- Waiting while eligible work exists.
+- Rereading sources already in your working context.
