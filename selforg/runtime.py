@@ -1,6 +1,8 @@
 """Asynchronous peers. Scheduling resources is deterministic; selecting work is not."""
 from __future__ import annotations
 
+import ast
+
 import asyncio
 from contextlib import contextmanager, suppress
 import difflib
@@ -245,6 +247,34 @@ class Toolset:
         self.workspace.mkdir(parents=True, exist_ok=True)
         mcp_config = config.get("mcp") or {}
         self.mcp = McpTools(mcp_config, store.root, self.workspace) if mcp_config.get("enabled") else None
+        self._syntax_seen: dict[str, float] = {}
+
+    def syntax_check(self):
+        """Report syntax errors in Python files changed since the last call.
+
+        A broken file silently zeroes every downstream check, so the error goes
+        straight back to the agent instead of waiting for a final grade.
+        """
+        errors = []
+        try:
+            files = list(self.workspace.rglob("*.py"))
+        except OSError:
+            return errors
+        for path in files:
+            if "__pycache__" in path.parts or ".git" in path.parts:
+                continue
+            try:
+                stamp = path.stat().st_mtime
+            except OSError:
+                continue
+            if self._syntax_seen.get(str(path)) == stamp:
+                continue
+            self._syntax_seen[str(path)] = stamp
+            try:
+                ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            except SyntaxError as exc:
+                errors.append(f"{path.relative_to(self.workspace)}:{exc.lineno}: {exc.msg}")
+        return errors[:8]
 
     def _path(self, path, *, write=False):
         if not isinstance(path, str) or len(path) > 2000:
@@ -918,6 +948,10 @@ class Runner:
                         result = await tools.execute(reply.action, reply.arguments)
                     except (Conflict, KeyError, TypeError, OSError, UnicodeError, TimeoutError) as exc:
                         result = {"error": str(exc)[:2000], "retry_with_fresh_state": True}
+                    if isinstance(result, dict):
+                        broken = tools.syntax_check()
+                        if broken:
+                            result["syntax_errors"] = broken
                     AgentContext(self.store, agent, self.config).record(reply.action, reply.arguments, reply.reason, result)
                     audited = (audit_result({k: v for k, v in result.items() if k not in {"tasks", "candidates"}})
                                if isinstance(result, dict) else audit_result(result))

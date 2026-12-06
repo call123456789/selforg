@@ -99,6 +99,8 @@ public inputs. The checker reads the exact artifact; it does not edit it.
   relevant test file, or the build) on its own change before submitting; a peer that leaves the
   tree broken has not finished. After merging, rerun the full check yourself and repair or
   revert any regression before delivery.
+- If an action result carries `syntax_errors`, fix that file immediately: a file that
+  does not parse makes every later check meaningless.
 - One file, one owner at a time. If several shards need the same import blocker or the same
   module, assign that file to exactly one peer; the others work on files they own and wait for
   the owner's result instead of patching the same file in parallel.
