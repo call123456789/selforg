@@ -478,13 +478,23 @@ class Toolset:
             snap = s.snapshot(a)
             if snap["organization"]["mode"] == "single":
                 raise Conflict("single organization: no peer delegation")
+            # Only `key` and `brief` are required: a work order should be cheap to write,
+            # so the other contract fields default from the brief instead of rejecting.
+            brief = str(args.pop("brief", "") or args.get("description", "") or "").strip()
+            args.setdefault("kind", "execute")
             if args["kind"] not in {"execute", "supervise"}:
                 raise Conflict("delegate_task kind must be execute or supervise")
+            if not brief:
+                raise Conflict("delegate_task needs a brief: the exact question, the inputs, the "
+                               "output path and the acceptance check")
+            args.setdefault("title", (brief[:120] or "Delegated work"))
+            args.setdefault("description", brief)
+            args.setdefault("acceptance", "Deliver the artifact described in the brief and report "
+                                          "the concrete checks you ran.")
             existing = next((x for x in snap["agents"] if x.get("parent_id") == a
                              and x.get("spawn_key") == "delegate:" + args["key"]), None)
             if not existing and snap["capacity"]["remaining"] < 1:
                 raise Conflict("Agent capacity reached; reuse an existing peer with send_message")
-            brief = args.pop("brief", args["description"][:4000])
             task = s.create_task(a, **args)
             try:
                 result = await self.spawn(key="delegate:" + args["key"], reason="Bounded delegation",

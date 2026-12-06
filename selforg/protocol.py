@@ -1,7 +1,7 @@
 """The small action surface shared by every backend and every worker."""
 
 TOOLS = {
-    "delegate_task": "{key,title,description,acceptance,kind:execute|supervise,brief?}: create a bounded task AND start a peer already holding it, in one action; durable key",
+    "delegate_task": "{key,brief,title?,description?,acceptance?,kind?:execute|supervise}: create a bounded task AND start a peer already holding it, in one action; title/description/acceptance default from the brief",
     "run_python": "{code}: run short Python in the project root; plain filenames, no work/ prefix",
     "spawn_agent": "{key,reason,backend?,task_id?,brief?}: start a peer under the mode's rules; idempotent per creator/key",
     "read_skill": "{name:plan|coordinate|supervise|execute}: load a work strategy",
@@ -57,7 +57,7 @@ reviews, resolve blockers, finish or release held work, or deliver closed work. 
 # Required and optional argument names for the action surface. The runtime uses
 # this to turn missing or mistyped arguments into actionable protocol errors.
 FIELDS = {
-    "delegate_task": (("key", "title", "description", "acceptance", "kind"), ("brief",)),
+    "delegate_task": (("key",), ("brief", "title", "description", "acceptance", "kind")),
     "run_python": (("code",), ()),
     "spawn_agent": (("key", "reason"), ("backend", "task_id", "brief")),
     "read_skill": (("name",), ()),

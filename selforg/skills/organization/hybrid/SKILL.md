@@ -46,9 +46,9 @@ public inputs. The checker reads the exact artifact; it does not edit it.
 - Write the brief as a work order, not a job title: the exact question, the input paths to
   read, the output path to write, the acceptance check, and what you already established.
   A good brief lets the peer start without re-reading everything you read.
-- `delegate_task` creates the task and starts a peer already holding it in one action. Use it
-  instead of a create-then-message-then-wait sequence. Do not also message the peer to ask if
-  it is ready.
+- `delegate_task` needs only `key` and `brief`: it creates the task, fills the rest of the
+  contract from the brief, and starts a peer that already holds it, in one action. Use it instead
+  of a create-then-message-then-wait sequence, and do not also message the peer to ask if it is ready.
 - Prefer an idle peer over a new one. Cap the team at what the work justifies: usually two or
   three peers. More peers mean more coordination tokens, not more evidence.
 - One peer may work through several shards in sequence; do not spawn one agent per file.
