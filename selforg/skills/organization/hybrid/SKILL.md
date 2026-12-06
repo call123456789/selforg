@@ -18,6 +18,23 @@ Do the smallest amount of reading that lets you answer these questions, then pic
 Do not require a written plan before you can act. State the chosen shape in your `reason`
 field, then act. Revisit the choice when new evidence contradicts it.
 
+## Check the budget against the work before choosing
+
+Solo is the right shape only while it can actually finish. Before you start, compare the
+open work with what is left in BUDGET:
+
+- List the independent items the goal requires (questions, files, sections, cases).
+- Estimate the decisions each item needs (a search-heavy item usually needs three or more).
+- If `items x per-item` is larger than the remaining decision budget, a solo plan cannot
+  finish, and starting it wastes the budget. Split at the start: give each peer a subset
+  of the items, its own output path, and merge at the end.
+- A team started with less than a third of the budget left is usually too late: peers must
+  read enough context to act, and integration still needs turns.
+
+Example shape: eight independent questions, twenty-five decisions left, about four
+decisions per question. Solo cannot research all eight; delegate three or four questions
+each to two or three peers, answer the rest yourself, then merge their answer files.
+
 ## The four shapes
 
 **Solo.** One small artifact, one clear path, or a decision only you can take quickly.
@@ -46,9 +63,13 @@ public inputs. The checker reads the exact artifact; it does not edit it.
 - Write the brief as a work order, not a job title: the exact question, the input paths to
   read, the output path to write, the acceptance check, and what you already established.
   A good brief lets the peer start without re-reading everything you read.
+- A peer sees the same goal, the same input files and the same shared workspace you do. Its
+  brief only has to say which shard is theirs, which output path to write, and what acceptance
+  means; you do not need to copy the inputs into the brief.
 - `delegate_task` needs only `key` and `brief`: it creates the task, fills the rest of the
-  contract from the brief, and starts a peer that already holds it, in one action. Use it instead
-  of a create-then-message-then-wait sequence, and do not also message the peer to ask if it is ready.
+  contract from the brief, and starts a peer that already holds it, in one action. The peer
+  starts working while you keep working; read its files when they appear. Use it instead of a
+  create-then-message-then-wait sequence, and do not also message the peer to ask if it is ready.
 - Prefer an idle peer over a new one. Cap the team at what the work justifies: usually two or
   three peers. More peers mean more coordination tokens, not more evidence.
 - One peer may work through several shards in sequence; do not spawn one agent per file.
