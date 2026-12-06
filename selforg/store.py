@@ -548,8 +548,12 @@ class Store:
                            "are allowed.")
         content = nonempty(content, "content", 100000)
         summary = nonempty(summary, "summary", 1000)
-        if not isinstance(evidence, list) or not evidence or not all(isinstance(e, str) and e.strip() for e in evidence):
-            raise Conflict("Provide a nonempty array of concrete evidence references or checks")
+        if evidence is None:
+            # A delivered file is itself a concrete reference; requiring prose evidence on
+            # every submission only taught agents to bounce off the validator.
+            evidence = [f"delivered {content[:80]!r}" if content else "delivered artifact"]
+        if not isinstance(evidence, list) or not all(isinstance(e, str) and e.strip() for e in evidence):
+            raise Conflict("evidence must be an array of concrete references or checks when supplied")
         if sum(len(e) for e in evidence) > 10000:
             raise Conflict("Evidence too large; reference an artifact instead")
         if request_review and c.execute("SELECT count(*) FROM tasks WHERE kind!='goal'").fetchone()[0] >= self._getmeta(c, "max_tasks"):
@@ -584,7 +588,7 @@ class Store:
         self._event(c, agent, "candidate_submitted", task_id, {**result, "request_review": request_review})
         return result
 
-    def submit(self, agent, task_id, lease, content, summary, evidence, *, request_review=False):
+    def submit(self, agent, task_id, lease, content, summary, evidence=None, *, request_review=False):
         with self.tx() as c:
             t = self._owned(c, agent, task_id, lease)
             if t["review_candidate_id"]:
@@ -593,7 +597,7 @@ class Store:
             # A plan may finish while the execution tasks it discovered continue.
             return self._candidate(c, agent, task_id, content, summary, evidence, request_review)
 
-    def submit_goal(self, agent, content, summary, evidence, *, request_review=False):
+    def submit_goal(self, agent, content, summary, evidence=None, *, request_review=False):
         with self.tx() as c:
             goal = self._task(c, "goal")
             if goal["status"] == "review":

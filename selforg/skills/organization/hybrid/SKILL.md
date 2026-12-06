@@ -24,9 +24,11 @@ field, then act. Revisit the choice when new evidence contradicts it.
 Work directly. A peer here buys latency and coordination tokens, not evidence.
 
 **Fan-out** (independent shards). The goal splits into parts that need no other part's output:
-different documents, sites, data files, experiments, or candidate designs. Give each shard to
-one owner with its own output path and a self-contained brief; you integrate. Fan-out is the
-right shape when each shard is substantial enough to justify a peer.
+different documents, sites, data files, experiments, candidate designs, or a list of independent
+questions. Give each shard to one owner with its own output path and a self-contained brief, then
+merge their results. A goal with more independent items than you can research well inside the
+remaining budget is the clearest fan-out case: split it with `delegate_task` instead of cutting
+corners on the items. Fan-out pays when each shard is substantial enough to justify a peer.
 
 **Chain** (dependent stages). Each stage needs the previous result: probe, build, validate,
 write. Keep the chain with one owner. Hand off a stage only when it is long and
