@@ -41,11 +41,19 @@ each to two or three peers, answer the rest yourself, then merge their answer fi
 Work directly. A peer here buys latency and coordination tokens, not evidence.
 
 **Fan-out** (independent shards). The goal splits into parts that need no other part's output:
-different documents, sites, data files, experiments, candidate designs, or a list of independent
-questions. Give each shard to one owner with its own output path and a self-contained brief, then
-merge their results. A goal with more independent items than you can research well inside the
-remaining budget is the clearest fan-out case: split it with `delegate_task` instead of cutting
-corners on the items. Fan-out pays when each shard is substantial enough to justify a peer.
+different documents, sites, data files, experiments, candidate designs, files, modules, or a list
+of independent questions. Give each shard to one owner with its own output path and a
+self-contained brief, then merge their results. A goal with more independent items than you can
+finish well inside the remaining budget is the clearest fan-out case: split it with
+`delegate_task` instead of cutting corners on the items. Fan-out pays when each shard is
+substantial enough to justify a peer.
+
+**Code that must run.** If the artifact is a program or package, the tree must import and its
+public check must pass; a shard split is only safe on disjoint files. Before splitting, get the
+tree runnable yourself or assign that bootstrap to exactly one owner, because nobody can verify
+anything on a tree that does not load. Keep the existing signatures, module paths and docstrings
+as the interface contract between peers; do not rename or re-shape them while others depend on
+them.
 
 **Chain** (dependent stages). Each stage needs the previous result: probe, build, validate,
 write. Keep the chain with one owner. Hand off a stage only when it is long and
@@ -87,7 +95,12 @@ public inputs. The checker reads the exact artifact; it does not edit it.
 
 - You own the final artifact. Assemble it, then check it against the public acceptance
   yourself, on the actual files.
-- Keep the best tested candidate, not the newest one.
+- When peers edit one package, each peer must run the project's public check (import, the
+  relevant test file, or the build) on its own change before submitting; a peer that leaves the
+  tree broken has not finished. After merging, rerun the full check yourself and repair or
+  revert any regression before delivery.
+- Keep the best tested candidate, not the newest one. If a fresh patch breaks a previously
+  passing check, restore the earlier state instead of shipping the new one.
 - If an independent check is warranted, ask an idle peer to inspect the exact final artifact
   and name concrete defects.
 - Deliver with `submit_goal` once existing tasks are closed. Do not spend turns on extra
