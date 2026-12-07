@@ -26,6 +26,15 @@ git -C /data/angli/selforg-harness-repo worktree remove <path>
 
 不要再复制整份仓库当部署目录：那样 tag 会各存一份、目录容易漂移（v6 目录就曾因此变成 v7 内容）。
 
+## GitHub
+
+仓库：<https://github.com/call123456789/selforg>
+
+- 默认分支 `main` 已指向主干 `ea833ee`（与 `v7-bootstrap` 相同）
+- 旧的独立导入历史（`caa39e4`）保留为 `legacy-import` 分支
+- 发布点用 tag：`v6.2` / `v6.3-eng` / `v7`
+- 主干上还有历史分支标签：`multi-agent-v5`（v5.2）、`hybrid-reviewed-v4` 与 `improve-madd`（v4）、`hybrid-protocol-v3`（v3）、`hybrid-opt-review-v2`（v2）
+
 ## 同步（本地 → 服务器）
 
 本地工作副本（Mac 上的 `selforg-harness-v5` 目录）是编辑入口，已配置 remote：
