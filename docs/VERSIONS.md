@@ -1,6 +1,30 @@
 # 版本与部署对照
 
-本仓库同时保留多代 selforg-harness。版本以 **git tag** 为准（部署目录只是 checkout，目录名不代表提交）。
+本仓库同时保留多代 selforg-harness。版本以 **git tag** 为准。
+
+## 目录结构：一个仓库 + git worktree
+
+服务器上只有一个真正的仓库 `/data/angli/selforg-harness-repo`（canonical，持有全部 branch/tag）；
+各版本目录都是它的 **worktree**，共享同一份 `.git` 对象与 refs：
+
+```
+/data/angli/selforg-harness-repo     (canonical, branch v7-bootstrap)
+/data/angli/selforg-harness          worktree @ improve-madd   (v4)
+/data/angli/selforg-harness-v5       worktree @ multi-agent-v5 (v5.2)
+/data/angli/selforg-harness-v6       worktree @ tag v6.2
+/data/angli/selforg-harness-v6.3     worktree @ tag v6.3-eng
+/data/angli/selforg-harness-v7       worktree @ tag v7
+```
+
+管理命令（都在 canonical 里执行）：
+
+```bash
+git -C /data/angli/selforg-harness-repo worktree list
+git -C /data/angli/selforg-harness-repo worktree add <path> <tag-or-branch>
+git -C /data/angli/selforg-harness-repo worktree remove <path>
+```
+
+不要再复制整份仓库当部署目录：那样 tag 会各存一份、目录容易漂移（v6 目录就曾因此变成 v7 内容）。
 
 ## 当前发布的版本
 
