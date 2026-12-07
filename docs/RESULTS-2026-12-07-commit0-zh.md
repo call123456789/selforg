@@ -19,10 +19,10 @@
 
 | 后端 | 模式 | n | 平均通过测试 | 相对 single | agent 数 | token |
 |---|---|---:|---:|---:|---:|---:|
-| DeepSeek | single | 4 | 165.8 | — | 1.00 | 0.56M |
-| DeepSeek | **hybrid** | 4 | **218.2** | **+31.7%** | 3.50 | 1.90M |
+| DeepSeek | single | 6 | 165.8 | — | 1.00 | ~0.6M |
+| DeepSeek | **hybrid** | 6 | **210.8** | **+27.1%** | 3.50 | ~1.9M |
 
-trio 上 **4 个 hybrid run 全部高于全部 single run**（204/213/220/236 vs 153/178/153/178）。
+trio 上 **6 个 hybrid run 全部高于全部 single run**（184/204/208/213/220/236 vs 153/153/153/178/179/179）。
 
 即：**在多包工程积压上，多 agent 明显优于单 agent（duo +15%，trio +32%），而且包的数目越多、优势越大**。hybrid 在 duo/trio 上的行为是：先探测各包规模，再按包 fan-out（把 cachetools 或 flask 委派给 peer、自己负责剩下的），这正是"按工作形态组织"。
 
@@ -73,7 +73,7 @@ Commit0 的每个实例是某个库的 "Commit 0" 骨架：函数体被替换为
 | flask（477） | 16.0（n=4，最高 50） | 2.4（n=8，最高 19） | 多 agent 并行补丁反复破坏导入关键路径，多数 run 得 0 |
 | sqlparse（460） | 15.4（n=9） | 16.3（最新 harness，n=6） | 基本持平；4-agent run 仍会出 0 |
 
-### 4.3 trio（DeepSeek，n=4）
+### 4.3 trio（DeepSeek，n=6）
 
 | 运行 | single | hybrid | hybrid agents |
 |---|---:|---:|---:|
@@ -81,6 +81,8 @@ Commit0 的每个实例是某个库的 "Commit 0" 骨架：函数体被替换为
 | 2 | 178 | 213 | 4 |
 | 3 | 153 | 220 | 3 |
 | 4 | 178 | 236 | 3 |
+| 5 | 179 | 208 | 4 |
+| 6 | 153 | 184 | 4 |
 
 按包：cachetools 153–178 → 198–214（接近满分）；sqlparse 0 → 6–22；flask 双方均为 0（导入关键路径太难）。
 
@@ -96,7 +98,7 @@ A1 的 hybrid 确实会分工，但多 agent 下更不稳定：其中一次 3-ag
 ## 5. 机制与解释
 
 1. **duo 为什么有效**：两个包完全独立，packages 之间无 import 耦合；每个 peer 独占一个包的上下文，避免 solo 在两个包之间来回切换导致的工作区/上下文污染。实测 hybrid 的决策序列就是"探测 → delegate cachetools → 自己做 sqlparse"。
-2. **flask 为什么失败**：整个包共享一个导入关键路径（`_default`、`_env_file_callback` 等），任何未实现的模块级引用都会让所有测试失败；并行补丁让不同 agent 同时改关键文件，集成失败率极高。正确的组织形态是先 solo bootstrap，再并行，但模型在预算压力下倾向立即 fan-out。
+2. **flask 为什么失败**：整个包共享一个导入关键路径（`_default`、`_env_file_callback` 等），任何未实现的模块级引用都会让所有测试失败；并行补丁让不同 agent 同时改关键文件，集成失败率极高。正确的组织形态是先 solo bootstrap，再并行，但模型在预算压力下倾向立即 fan-out。为此做了 v7（不可导入的树视为 chain，先 solo bootstrap），在 flask 上重跑 hybrid 两次仍只有 **6 / 8** 分（single 为 0–50），说明仅靠提示词还不足以救回这种强耦合单包任务。
 3. **token 成本**：hybrid +35% token 换 +15% 测试通过，得分/token 与 single 接近；centralized 用 4 个 agent 只比 hybrid 高 4%，成本却更高。
 
 ## 6. 局限
