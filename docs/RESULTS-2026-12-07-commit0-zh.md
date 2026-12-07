@@ -10,12 +10,21 @@
 |---|---|---:|---:|---:|---:|---:|
 | DeepSeek | single | 6 | 173.3 | — | 1.00 | 1.15M |
 | DeepSeek | **hybrid** | 6 | **200.0** | **+15.4%** | 2.50 | 1.55M |
-| DeepSeek | centralized | 2 | 208.5 | +20.3% | 4.00 | ~1.4M |
-| DeepSeek | decentralized | 3 | 196.7 | +13.5% | 2.67 | ~1.4M |
-| Agents-A1 | single | 2 | 153.0 | — | 1.00 | 1.18M |
-| Agents-A1 | hybrid | 2 | 162.0 | +5.9% | 3.50 | 1.17M |
+| DeepSeek | centralized | 2 | 208.5 | +20.3% | 4.00 | 1.41M |
+| DeepSeek | decentralized | 3 | 196.7 | +13.5% | 2.67 | 1.52M |
+| Agents-A1 | single | 4 | 154.3 | — | 1.00 | ~1.1M |
+| Agents-A1 | hybrid | 4 | 121.0 | −21.6% | 3.50 | ~1.1M |
 
-即：**在多包工程积压上，多 agent 确实明显优于单 agent（DeepSeek +15%~+20%），且 hybrid 用 2.5 个 agent、约 1.35 倍 token 拿到了大部分收益**。hybrid 在 duo 上的行为是：先探测两个包的规模，再把 cachetools 委派给 peer、自己负责 sqlparse——正是"按工作形态组织"。
+在**三包任务 trio**（sqlparse + cachetools + flask，共 1152 个测试）上：
+
+| 后端 | 模式 | n | 平均通过测试 | 相对 single | agent 数 | token |
+|---|---|---:|---:|---:|---:|---:|
+| DeepSeek | single | 4 | 165.8 | — | 1.00 | 0.56M |
+| DeepSeek | **hybrid** | 4 | **218.2** | **+31.7%** | 3.50 | 1.90M |
+
+trio 上 **4 个 hybrid run 全部高于全部 single run**（204/213/220/236 vs 153/178/153/178）。
+
+即：**在多包工程积压上，多 agent 明显优于单 agent（duo +15%，trio +32%），而且包的数目越多、优势越大**。hybrid 在 duo/trio 上的行为是：先探测各包规模，再按包 fan-out（把 cachetools 或 flask 委派给 peer、自己负责剩下的），这正是"按工作形态组织"。
 
 单包工程任务（flask / sqlparse）则相反：导入是关键路径，并行补丁会互相破坏，solo 更好。这说明自组织的价值取决于工作形态。
 
@@ -64,12 +73,25 @@ Commit0 的每个实例是某个库的 "Commit 0" 骨架：函数体被替换为
 | flask（477） | 16.0（n=4，最高 50） | 2.4（n=8，最高 19） | 多 agent 并行补丁反复破坏导入关键路径，多数 run 得 0 |
 | sqlparse（460） | 15.4（n=9） | 16.3（最新 harness，n=6） | 基本持平；4-agent run 仍会出 0 |
 
-### 4.3 Agents-A1（新 key，duo）
+### 4.3 trio（DeepSeek，n=4）
 
-- single：153、153（两个 run 都停在骨架基线，120 决策内未能改出通过）
-- hybrid：171、153（分别用 4 / 3 个 agent；hybrid 确实分工，但增益小、每 run 约 10 分钟）
+| 运行 | single | hybrid | hybrid agents |
+|---|---:|---:|---:|
+| 1 | 153 | 204 | 4 |
+| 2 | 178 | 213 | 4 |
+| 3 | 153 | 220 | 3 |
+| 4 | 178 | 236 | 3 |
 
-结论：A1 可用于该基准（新 key 正常），但在这个代码写作为主的任务上效率明显低于 DeepSeek；hybrid 仍优于 single。
+按包：cachetools 153–178 → 198–214（接近满分）；sqlparse 0 → 6–22；flask 双方均为 0（导入关键路径太难）。
+
+### 4.4 Agents-A1（新 key，duo，n=4）
+
+- single：153、153、153、158（均值 154.3，基本停在骨架基线）
+- hybrid：171、153、7、153（均值 121.0，3.5 个 agent）
+
+A1 的 hybrid 确实会分工，但多 agent 下更不稳定：其中一次 3-agent run 把包改坏（7 分）。A1 在这个代码写作任务上效率明显低于 DeepSeek。
+
+结论：A1 新 key 已可正常调用（冒烟测试通过、能分工），但主结论仍以 DeepSeek 为主；A1 需要更长预算或更强的代码能力才能复现多 agent 增益。
 
 ## 5. 机制与解释
 
