@@ -107,10 +107,13 @@ trio 的固定多 agent 模式：centralized 179（1 次，4 agent，1.38M token
 | flask | hybrid | 0/477 | 146 | 3 | 完成 |
 | sqlparse | single | 0/460 | 99 | 1 | 完成 |
 | sqlparse | hybrid | 0/460 | 150 | 4 | 预算耗尽 |
+| trio | hybrid（300 决策） | 171/1152 | 300 | 4 | 预算耗尽 |
 
 加上更早的 duo 单/多 agent 各 4 次（single 154.3、hybrid 171/153/7/153）：
 
-**A1 在本基准上几乎拿不到基线以上的分数**（trio 基线 153、duo 基线 153、flask/sqlparse 基线 0），多 agent 分工也没有改善——瓶颈是单步代码实现能力与速度，而不是组织方式。A1 单 run 耗时显著高于 DeepSeek（sqlparse single 用了 1170 秒），150 决策内无法完成足够多的函数实现。
+**A1 在本基准上几乎拿不到基线以上的分数**（trio 基线 153、duo 基线 153、flask/sqlparse 基线 0），多 agent 分工也没有改善——瓶颈是单步代码实现能力，而不是组织方式。
+
+把 trio hybrid 的预算从 150 翻倍到 300 决策后，A1 从 153 升到 **171/1152**（cachetools 171、sqlparse 0、flask 0），仍然只相当于 DeepSeek **单 agent** 的水平（165.8），远低于 DeepSeek hybrid（210.8）。这说明 A1 的差距是能力而非预算：多给一倍预算只换来 +18 个测试。
 
 结论：DeepSeek 上的多 agent 增益**没有在 A1 上复现**；这属于模型能力边界，不是 harness 配置问题。
 
