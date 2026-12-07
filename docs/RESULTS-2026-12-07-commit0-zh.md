@@ -94,18 +94,25 @@ trio 的固定多 agent 模式：centralized 179（1 次，4 agent，1.38M token
 
 按包：cachetools 153–178 → 198–214（接近满分）；sqlparse 0 → 6–22；flask 双方均为 0（导入关键路径太难）。
 
-### 4.4 Agents-A1（新 key）
+### 4.4 Agents-A1（新 key，完整复现，2026-12-07）
 
-duo 上 n=4：
+用同一个 v6.3-eng harness、同样的 150 决策预算，把 DeepSeek 的主要实验逐项重跑（队列脚本 `run_a1_commit0.sh`，9 个 run 顺序执行）：
 
-- single：153、153、153、158（均值 154.3，基本停在骨架基线）
-- hybrid：171、153、7、153（均值 121.0，3.5 个 agent）
+| 任务 | 模式 | 通过/分母 | 决策 | agent 数 | 停止原因 |
+|---|---|---:|---:|---:|---|
+| trio | single ×2 | 153/1152、153/1152 | 39、57 | 1 | 早停 |
+| trio | hybrid ×2 | 153/1152、153/1152 | 150、150 | 4 | 预算耗尽 |
+| duo | centralized | 153/675 | 150 | 4 | 预算耗尽 |
+| duo | decentralized | 153/675 | 110 | 2 | 完成 |
+| flask | hybrid | 0/477 | 146 | 3 | 完成 |
+| sqlparse | single | 0/460 | 99 | 1 | 完成 |
+| sqlparse | hybrid | 0/460 | 150 | 4 | 预算耗尽 |
 
-A1 的 hybrid 确实会分工，但多 agent 下更不稳定：其中一次 3-agent run 把包改坏（7 分）。A1 在这个代码写作任务上效率明显低于 DeepSeek。
+加上更早的 duo 单/多 agent 各 4 次（single 154.3、hybrid 171/153/7/153）：
 
-A1 的 trio 长预算实验（200 决策）跑了约 50 分钟只完成 127 决策，时间成本过高，已停止，未计入结论。
+**A1 在本基准上几乎拿不到基线以上的分数**（trio 基线 153、duo 基线 153、flask/sqlparse 基线 0），多 agent 分工也没有改善——瓶颈是单步代码实现能力与速度，而不是组织方式。A1 单 run 耗时显著高于 DeepSeek（sqlparse single 用了 1170 秒），150 决策内无法完成足够多的函数实现。
 
-结论：A1 新 key 已可正常调用（冒烟测试通过、能分工），但主结论仍以 DeepSeek 为主；A1 需要更快/更强的代码能力才能复现多 agent 增益。
+结论：DeepSeek 上的多 agent 增益**没有在 A1 上复现**；这属于模型能力边界，不是 harness 配置问题。
 
 ## 5. 机制与解释
 
