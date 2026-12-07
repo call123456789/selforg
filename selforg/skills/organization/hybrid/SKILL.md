@@ -49,11 +49,12 @@ finish well inside the remaining budget is the clearest fan-out case: split it w
 substantial enough to justify a peer.
 
 **Code that must run.** If the artifact is a program or package, the tree must import and its
-public check must pass; a shard split is only safe on disjoint files. Before splitting, get the
-tree runnable yourself or assign that bootstrap to exactly one owner, because nobody can verify
-anything on a tree that does not load. Keep the existing signatures, module paths and docstrings
-as the interface contract between peers; do not rename or re-shape them while others depend on
-them.
+public check must pass; a shard split is only safe on disjoint files. When the tree does not load
+yet, treat that phase as a chain, not a fan-out: keep the bootstrap yourself until the public
+check passes at all, then split the remaining independent work. A team that splits an unloadable
+tree spends its budget on conflicting patches to the same import path. Keep the existing
+signatures, module paths and docstrings as the interface contract between peers; do not rename or
+re-shape them while others depend on them.
 
 **Chain** (dependent stages). Each stage needs the previous result: probe, build, validate,
 write. Keep the chain with one owner. Hand off a stage only when it is long and
