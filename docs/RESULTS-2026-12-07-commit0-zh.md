@@ -19,10 +19,12 @@
 
 | 后端 | 模式 | n | 平均通过测试 | 相对 single | agent 数 | token |
 |---|---|---:|---:|---:|---:|---:|
-| DeepSeek | single | 6 | 165.8 | — | 1.00 | ~0.6M |
-| DeepSeek | **hybrid** | 6 | **210.8** | **+27.1%** | 3.50 | ~1.9M |
+| DeepSeek | single（公平基线） | 3 | 167.3 | — | 1.00 | ~0.9M |
+| DeepSeek | **hybrid** | 6 | **210.8** | **+26.0%** | 3.50 | ~1.9M |
+| DeepSeek | centralized | 1 | 179 | +7% | 4.00 | 1.38M |
+| DeepSeek | decentralized | 1 | 217 | +30% | 3.00 | ~1.9M |
 
-trio 上 **6 个 hybrid run 全部高于全部 single run**（184/204/208/213/220/236 vs 153/153/153/178/179/179）。
+trio 上 **6 个 hybrid run 全部高于全部 single run**（184/204/208/213/220/236 vs 153/153/178/179/179）。
 
 即：**在多包工程积压上，多 agent 明显优于单 agent（duo +15%，trio +32%），而且包的数目越多、优势越大**。hybrid 在 duo/trio 上的行为是：先探测各包规模，再按包 fan-out（把 cachetools 或 flask 委派给 peer、自己负责剩下的），这正是"按工作形态组织"。
 
@@ -75,7 +77,7 @@ Commit0 的每个实例是某个库的 "Commit 0" 骨架：函数体被替换为
 
 ### 4.3 trio（DeepSeek，n=6）
 
-| 运行 | single | hybrid | hybrid agents |
+| 运行 | single（旧 skill） | hybrid | hybrid agents |
 |---|---:|---:|---:|
 | 1 | 153 | 204 | 4 |
 | 2 | 178 | 213 | 4 |
@@ -84,16 +86,26 @@ Commit0 的每个实例是某个库的 "Commit 0" 骨架：函数体被替换为
 | 5 | 179 | 208 | 4 |
 | 6 | 153 | 184 | 4 |
 
+**排除"提前交付"混淆**：旧 single 有 3/6 次在 17 步左右就提交、停在骨架基线。给 single skill 加上
+"交付前必须自己跑验收检查"后重测 3 次：156、153、193（均值 167.3），仍然远低于 hybrid 的 210.8。
+所以 hybrid 的优势不是 single 提前停手造成的。
+
+trio 的固定多 agent 模式：centralized 179（1 次，4 agent，1.38M token）；decentralized 217（1 次，3 agent）。
+
 按包：cachetools 153–178 → 198–214（接近满分）；sqlparse 0 → 6–22；flask 双方均为 0（导入关键路径太难）。
 
-### 4.4 Agents-A1（新 key，duo，n=4）
+### 4.4 Agents-A1（新 key）
+
+duo 上 n=4：
 
 - single：153、153、153、158（均值 154.3，基本停在骨架基线）
 - hybrid：171、153、7、153（均值 121.0，3.5 个 agent）
 
 A1 的 hybrid 确实会分工，但多 agent 下更不稳定：其中一次 3-agent run 把包改坏（7 分）。A1 在这个代码写作任务上效率明显低于 DeepSeek。
 
-结论：A1 新 key 已可正常调用（冒烟测试通过、能分工），但主结论仍以 DeepSeek 为主；A1 需要更长预算或更强的代码能力才能复现多 agent 增益。
+A1 的 trio 长预算实验（200 决策）跑了约 50 分钟只完成 127 决策，时间成本过高，已停止，未计入结论。
+
+结论：A1 新 key 已可正常调用（冒烟测试通过、能分工），但主结论仍以 DeepSeek 为主；A1 需要更快/更强的代码能力才能复现多 agent 增益。
 
 ## 5. 机制与解释
 
