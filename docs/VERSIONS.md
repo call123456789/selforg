@@ -26,6 +26,18 @@ git -C /data/angli/selforg-harness-repo worktree remove <path>
 
 不要再复制整份仓库当部署目录：那样 tag 会各存一份、目录容易漂移（v6 目录就曾因此变成 v7 内容）。
 
+## 同步（本地 → 服务器）
+
+本地工作副本（Mac 上的 `selforg-harness-v5` 目录）是编辑入口，已配置 remote：
+
+```bash
+git remote -v            # server ssh://angli@222.29.136.18/data/angli/selforg-harness-repo
+git push server v7-bootstrap --tags
+```
+
+canonical 仓库设置了 `receive.denyCurrentBranch=updateInstead`，push 后 canonical 工作区会自动同步；
+所有 worktree 共享 refs，push tag 后在各 worktree 里 `git describe --tags --exact-match` 立刻可见。
+
 ## 当前发布的版本
 
 | tag | commit | 主要内容 | 部署目录 |
