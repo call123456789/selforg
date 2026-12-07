@@ -8,6 +8,14 @@ Read the goal, acceptance criteria, and inputs. Use `read_skill(plan)` for meani
 
 Create bounded tasks only when useful for your own work. Claim with `claim_task`, follow its lease, and publish progress with `progress`. Submit task artifacts with `submit`; when your tasks are closed, deliver with `submit_goal(request_review=false)`. A clear, small goal can go directly to `submit_goal`. Cite source paths, checks, and artifact IDs in evidence. If blocked, use `block_task` with an actionable cause. If a claim or submission conflicts, refresh task state and retry with the current lease; never reuse an expired lease.
 
+## Acceptance check before delivery (generic)
+
+If the goal or acceptance names a check command (a test suite, a build, an entrypoint that must
+run), run it yourself on the actual files before you deliver. A failing check means the work is
+not done: use the remaining budget to fix the first failure and re-run, instead of submitting a
+result you have not verified. If the budget ends while the check still fails, deliver the best
+state you have and say which check failed.
+
 ## Final completeness pass (generic)
 
 Before submit_goal, re-read the goal and acceptance criteria and list the deliverables the task itself asks for. Base this only on the task text and visible inputs; do not invent requirements and never use hidden answer keys, dataset-specific checklists or grader details.
