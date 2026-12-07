@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import time
 
@@ -248,6 +249,35 @@ class Toolset:
         mcp_config = config.get("mcp") or {}
         self.mcp = McpTools(mcp_config, store.root, self.workspace) if mcp_config.get("enabled") else None
         self._syntax_seen: dict[str, float] = {}
+
+    def _snapshot(self, action, args):
+        """Copy the shared workspace to a named checkpoint, or restore it."""
+        name = str(args.get("name", "")).strip()
+        if not name or len(name) > 64 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in name):
+            raise Conflict("checkpoint name must be 1-64 characters of letters, digits, _ or -")
+        root = self.store.root / "checkpoints"
+        root.mkdir(exist_ok=True)
+        target = root / name
+        if action == "checkpoint":
+            if target.exists():
+                shutil.rmtree(target)
+            shutil.copytree(self.workspace, target, symlinks=True,
+                            ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git"))
+            files = sum(1 for _ in target.rglob("*") if _.is_file())
+            return {"checkpoint": name, "files": files}
+        if not target.is_dir():
+            raise Conflict(f"Unknown checkpoint {name!r}; create one with checkpoint before restoring")
+        for item in list(self.workspace.iterdir()):
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(item)
+            else:
+                item.unlink()
+        for item in target.iterdir():
+            if item.is_dir() and not item.is_symlink():
+                shutil.copytree(item, self.workspace / item.name, symlinks=True)
+            else:
+                shutil.copy2(item, self.workspace / item.name, follow_symlinks=False)
+        return {"restored": name}
 
     def syntax_check(self):
         """Report syntax errors in Python files changed since the last call.
@@ -700,6 +730,8 @@ class Toolset:
                 return await self.mcp.call_tool(a, args["server"], args["tool"], args["arguments"])
             except McpError as exc:
                 raise Conflict(str(exc)) from exc
+        if action in {"checkpoint", "restore"}:
+            return self._snapshot(action, args)
         if action == "wait":
             return {"status": "waiting", "reason": str(args.get("reason", ""))[:1000]}
         raise Conflict("Unsupported action")

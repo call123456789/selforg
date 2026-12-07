@@ -28,6 +28,8 @@ TOOLS = {
     "read_files": "{paths:[...]}: read up to 20 files in one call",
     "write_file": "{path,content}: write inside your work/ directory",
     "run_command": "{argv:[program,arg,...]}: bounded local command, no shell",
+    "checkpoint": "{name}: snapshot the shared workspace at a known-good state",
+    "restore": "{name}: replace the shared workspace with a checkpoint",
     "wait": "{reason}: sleep until shared state changes",
     "list_mcp_tools": "{query?,server?,offset?,limit?}: list operator-enabled MCP tools and schemas",
     "call_mcp_tool": "{server,tool,arguments}: run one enabled MCP tool",

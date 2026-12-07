@@ -101,14 +101,18 @@ public inputs. The checker reads the exact artifact; it does not edit it.
   revert any regression before delivery.
 - If an action result carries `syntax_errors`, fix that file immediately: a file that
   does not parse makes every later check meaningless.
+- When you delegate a package split, do not take a module shard yourself: your turns are the
+  integration budget. Keep them for unblocking shared imports, checking peers' files and the
+  final merge.
 - One file, one owner at a time. If several shards need the same import blocker or the same
   module, assign that file to exactly one peer; the others work on files they own and wait for
   the owner's result instead of patching the same file in parallel.
 - Reserve the last part of the budget (roughly one decision in seven) for integration: merging,
   running the full public check, and repairing regressions. A team that spends every decision
   implementing delivers a tree nobody verified.
-- Keep the best tested candidate, not the newest one. If a fresh patch breaks a previously
-  passing check, restore the earlier state instead of shipping the new one.
+- Keep the best tested candidate, not the newest one. When the public check passes, save a
+  `checkpoint`; if a later patch breaks it, `restore` that checkpoint instead of debugging
+  under time pressure or shipping the broken tree.
 - If an independent check is warranted, ask an idle peer to inspect the exact final artifact
   and name concrete defects.
 - Deliver with `submit_goal` once existing tasks are closed. Do not spend turns on extra
