@@ -26,6 +26,19 @@ git -C /data/angli/selforg-harness-repo worktree remove <path>
 
 不要再复制整份仓库当部署目录：那样 tag 会各存一份、目录容易漂移（v6 目录就曾因此变成 v7 内容）。
 
+## 开发流程
+
+**直接在 `main` 上开发**（2026-12-07 起）：
+
+```bash
+git switch main            # 本地主线，跟踪 origin/main
+git commit ...
+git push origin main       # 或 git push server main 同步到服务器 canonical
+```
+
+历史上用过的 `v7-bootstrap` 分支已删除（内容与 `main` 相同）；`legacy-import` 分支已转成同名 tag
+（旧的独立导入历史 `caa39e4`），不再以分支形式出现。
+
 ## GitHub
 
 仓库：<https://github.com/call123456789/selforg>
