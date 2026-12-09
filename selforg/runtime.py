@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import subprocess
 import time
 
 from .protocol import FIELDS, RULES, TOOLS
@@ -1040,8 +1041,130 @@ class Runner:
             "tools and call submit_goal now with the best complete answer.")
         await self.notify()
 
+    def native_prompt(self):
+        snap = self.store.snapshot()
+        goal = snap["goal"]
+        inputs = sorted(p.name + ("/" if p.is_dir() else "")
+                        for p in ((self.store.root / "input").iterdir()
+                                  if (self.store.root / "input").is_dir() else []))[:100]
+        goal_text = goal['description'].split("\n\nWorkspace tools:", 1)[0]
+        return f"""You are a coding agent working directly in the run workspace.
+
+GOAL:
+{goal_text}
+
+ACCEPTANCE:
+{goal['acceptance']}
+
+INPUT FILES (data): {json.dumps(inputs, ensure_ascii=False)}
+
+Work autonomously with your native tools (read, bash, edit, write). Inspect the workspace,
+run the required checks, and implement the deliverable. Do not ask questions. Do not modify
+tests or validation files. There is no network; all dependencies are installed.
+
+Operational constraints:
+- Work in the current directory; it is the project root.
+- Use the native tools directly; do not emit JSON actions.
+- Run the project's test command frequently and fix regressions.
+- Aim to finish within about {max(1, int(self.config.get("max_seconds", 1800)) // 60)} minutes.
+- When the workspace is as good as you can get it, stop and briefly summarize what you did.
+"""
+
+    async def run_native_single(self):
+        """Single-agent path using pi's native tools instead of the JSON action loop."""
+        agent = next(iter(self.backends))
+        self.store.set_status("running")
+        workspace = self.store.root / "work" / ("shared" if self.config.get("shared_workspace") else agent)
+        workspace.mkdir(parents=True, exist_ok=True)
+        prompt = self.native_prompt()
+        prompt_file = self.store.root / "native-prompt.txt"
+        prompt_file.write_text(prompt, encoding="utf-8")
+        session_dir = workspace / "pi-session"
+        session_dir.mkdir(parents=True, exist_ok=True)
+        command = self.config.get("native_command") or []
+        if not isinstance(command, list) or not all(isinstance(x, str) for x in command):
+            raise Conflict("native_command must be an array of strings")
+        if not command:
+            raise Conflict("native_single requires native_command")
+        backend = self.config.get("backend") or {}
+        argv = [*command,
+                "--workspace", str(workspace),
+                "--prompt-file", str(prompt_file),
+                "--session-dir", str(session_dir),
+                "--model", str(backend.get("model") or ""),
+                "--thinking", str(self.config.get("native_thinking", "off")),
+                "--timeout", str(int(self.config.get("max_seconds", 1800)))]
+        if self.config.get("native_pi_config"):
+            argv += ["--pi-config", str(self.config["native_pi_config"])]
+        if self.config.get("native_env"):
+            argv += ["--env", str(self.config["native_env"])]
+        if self.config.get("native_pythonpath"):
+            argv += ["--pythonpath", str(self.config["native_pythonpath"])]
+        started = time.monotonic()
+        self.store.log(agent, "native_start", {"workspace": str(workspace),
+                                               "model": backend.get("model"),
+                                               "thinking": self.config.get("native_thinking", "off")})
+        stdout = self.store.root / "native-stdout.txt"
+        stderr = self.store.root / "native-stderr.txt"
+        timed_out = False
+        with stdout.open("wb") as out, stderr.open("wb") as err:
+            proc = subprocess.Popen(argv, cwd=workspace, stdin=subprocess.DEVNULL,
+                                    stdout=out, stderr=err, start_new_session=True)
+            try:
+                code = proc.wait(timeout=int(self.config.get("max_seconds", 1800)))
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                code = proc.wait()
+        elapsed = round(time.monotonic() - started, 3)
+        tokens = {"input_tokens": 0, "output_tokens": 0}
+        for path in session_dir.glob("*.jsonl"):
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("type") != "message":
+                    continue
+                message = event.get("message") or {}
+                if message.get("role") != "assistant":
+                    continue
+                usage = message.get("usage") or {}
+                tokens["input_tokens"] += int(usage.get("input") or 0)
+                tokens["output_tokens"] += int(usage.get("output") or 0)
+        if any(tokens.values()):
+            self.store.record_usage(agent, tokens)
+        completed = code == 0 and not timed_out
+        if completed:
+            try:
+                self.store.submit_goal(agent, "Native single-agent result; see the workspace.",
+                                       "pi native single agent completed", ["native pi session"])
+                self.reason = "completed"
+            except Conflict as exc:
+                self.reason = "native_delivery_error"
+                completed = False
+                self.store.log(agent, "native_error", {"error": str(exc)[:1000]})
+        else:
+            self.reason = "time_budget_exhausted" if timed_out else "native_error"
+        if not completed:
+            self.store.set_status("paused")
+        self.store.agent_state(agent, "stopped")
+        self.store.log("harness", "runner_stopped", {"reason": self.reason, "recoveries": 0,
+                                                    "native": True, "elapsed_seconds": elapsed,
+                                                    "exit_code": code, "timed_out": timed_out})
+        snapshot = self.store.export()
+        return {"status": snapshot["status"], "reason": self.reason,
+                "decisions": 0, "format_errors": 0, "recoveries": 0,
+                "elapsed_seconds": elapsed, "native_exit_code": code,
+                "native_timed_out": timed_out, "run_dir": str(self.store.root)}
+
     async def run(self):
         self.prepare_roster()
+        if self.config.get("native_single") and self.config.get("organization") == "single":
+            return await self.run_native_single()
         parallel = self.config.get("max_parallel_backends", 0)
         self.backend_slots = asyncio.Semaphore(parallel) if parallel else None
         self.store.set_status("running")
