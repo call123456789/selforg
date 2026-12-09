@@ -25,6 +25,8 @@ workers = 1
 max_agents = 8
 min_contributors = 0
 max_parallel_backends = 0
+charge_format_errors = false
+max_format_failures = 16
 max_decisions = 200
 max_seconds = 1800
 max_tokens = 0
@@ -110,7 +112,7 @@ def load_config(path):
     allowed = {"workers", "max_agents", "max_decisions", "max_seconds", "max_tokens", "max_tasks", "lease_seconds",
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
                "protect_hidden_answers", "organization", "shared_workspace", "require_peer_review",
-               "min_contributors", "max_parallel_backends",
+               "min_contributors", "max_parallel_backends", "charge_format_errors", "max_format_failures",
                "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
@@ -119,12 +121,15 @@ def load_config(path):
         raise Conflict("organization must be hybrid, single, centralized or decentralized")
     for name, default in {"workers": 1, "max_agents": 8, "min_contributors": 0,
                           "max_parallel_backends": 0, "max_decisions": 200,
+                          "max_format_failures": 16,
                           "max_tokens": 0, "max_tasks": 100, "max_backend_failures": 3,
                           "max_stall_recoveries": 2}.items():
         value = config.setdefault(name, default)
         if type(value) is not int or value < (0 if name in {"max_tokens", "max_stall_recoveries",
                                                             "min_contributors", "max_parallel_backends"} else 1):
             raise Conflict(f"run.{name} must be a valid integer")
+    if type(config.setdefault("charge_format_errors", False)) is not bool:
+        raise Conflict("charge_format_errors must be boolean")
     for name, default in {"max_seconds": 1800, "lease_seconds": 120, "idle_recheck_seconds": 15,
                           "stall_seconds": 300, "task_stall_seconds": 600}.items():
         value = config.setdefault(name, default)

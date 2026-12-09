@@ -749,6 +749,17 @@ class Store:
             self._meta(c, "decisions", count + 1)
             return True
 
+    def refund_decision(self):
+        """Undo a reserved decision when the backend reply was not a valid action."""
+        with self.tx() as c:
+            count = self._getmeta(c, "decisions") or 0
+            if count > 0:
+                self._meta(c, "decisions", count - 1)
+
+    def count_events(self, kind):
+        with self.tx() as c:
+            return c.execute("SELECT count(*) FROM events WHERE kind=?", (kind,)).fetchone()[0]
+
     def record_usage(self, agent, usage):
         with self.tx() as c:
             totals = self._getmeta(c, "usage") or {}

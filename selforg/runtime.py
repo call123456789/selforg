@@ -939,6 +939,9 @@ class Runner:
                     # Invalid model output is a protocol error, not a dead backend:
                     # feed it back and retry with a fresh decision.
                     format_failures += 1
+                    if not self.config.get("charge_format_errors", False):
+                        # A malformed reply is a protocol retry, not a completed action.
+                        self.store.refund_decision()
                     self.store.record_usage(agent, getattr(exc, "usage", {}))
                     error = f"{type(exc).__name__}: {str(exc)[:1000]}"
                     stop_reason = getattr(exc, "stop_reason", None)
@@ -956,7 +959,7 @@ class Runner:
                                         "ONE JSON object with action:string and arguments:object, without "
                                         "markdown; action must be a name from AVAILABLE ACTIONS."),
                     })
-                    if format_failures >= self.config.get("max_format_failures", 8):
+                    if format_failures >= self.config.get("max_format_failures", 16):
                         for task in self.store.snapshot(agent)["mine"]:
                             with suppress(Conflict):
                                 self.store.release(agent, task["id"], task["lease"],
@@ -1098,4 +1101,5 @@ class Runner:
             self.store.log("harness", "runner_stopped", {"reason": self.reason, "recoveries": self.recoveries})
             snapshot = self.store.export()
         return {"status": snapshot["status"], "reason": self.reason, "decisions": snapshot["decisions"],
+                "format_errors": self.store.count_events("format_error"),
                 "recoveries": self.recoveries, "run_dir": str(self.store.root)}
