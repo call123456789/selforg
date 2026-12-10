@@ -1161,8 +1161,192 @@ Operational constraints:
                 "elapsed_seconds": elapsed, "native_exit_code": code,
                 "native_timed_out": timed_out, "run_dir": str(self.store.root)}
 
+    def native_team_prompt(self, agent, coordinator):
+        snap = self.store.snapshot(agent)
+        goal = snap["goal"]
+        goal_text = goal["description"].split("\n\nWorkspace tools:", 1)[0]
+        tasks = snap["tasks"]
+        cli = (f"python /opt/selforg/selforg_agent_cli.py --root /runstate --agent {agent}")
+        examples = f"""COORDINATION CLI (run it with bash):
+  {cli} list
+  {cli} claim --task <TASK_ID> --lease-seconds 1800
+  {cli} create --key <unique> --title <title> --description <what/why> --acceptance <how to verify> --kind execute
+  {cli} submit --task <TASK_ID> --lease <LEASE> --summary <one line> --content "<result summary>"
+  {cli} send --to <agent> --text "<message>"
+  {cli} messages
+  {cli} goal-submit --summary "<one line>" --content "<final summary>"
+The CLI prints JSON. Use `list` before claiming. One claimed task per agent at a time."""
+        role = ""
+        if self.config.get("organization") != "single":
+            if coordinator:
+                role = """You are the coordinator. If the board contains only a plan task, claim it,
+create 2-4 independent execute tasks with the CLI so peers can work, then submit the plan.
+Then claim and execute one task yourself. Keep the board small; do not create duplicate tasks.
+When all work tasks are done, submit the goal."""
+            else:
+                role = """You are a worker. List the board, claim a ready execute task, and do it.
+If no execute task is ready yet, poll every few seconds; do not duplicate the coordinator's
+tasks. Submit each finished task with its lease. Message the coordinator if blocked. When the
+board has no unfinished work, one agent should submit the goal."""
+        return f"""You are agent {agent} in a selforg run. Work in /workspace (shared workspace).
+{role}
+
+GOAL:
+{goal_text}
+
+ACCEPTANCE:
+{goal['acceptance']}
+
+CURRENT TASKS:
+{json.dumps(tasks, ensure_ascii=False)[:6000]}
+
+{examples}
+
+Use your native tools (read, bash, edit, write) for the actual coding. Do not emit JSON actions;
+do not ask questions. Do not modify tests or validation files. There is no network.
+The workspace is shared; coordinate through the CLI and avoid overwriting peers' work.
+"""
+
+    async def run_native_team(self):
+        """Run every agent as a native pi process; the Store task board is the coordination API."""
+        self.store.set_status("running")
+        agents = list(self.backends)
+        if not agents:
+            raise Conflict("native runtime has no agents")
+        first = agents[0]
+        snap = self.store.snapshot()
+        if not snap["tasks"]:
+            goal = snap["goal"]
+            kind = "execute" if self.config.get("organization") == "single" else "plan"
+            title = "Complete the goal" if kind == "execute" else "Plan and decompose the goal"
+            try:
+                self.store.activate_skill(first, kind)
+                self.store.create_task(first, key=("main" if kind == "execute" else "plan"),
+                                       title=title, description=goal["description"],
+                                       acceptance=goal["acceptance"], kind=kind)
+            except Conflict as exc:
+                self.store.log("harness", "native_task_seed_failed", {"error": str(exc)[:1000]})
+        harness_root = str(Path(__file__).resolve().parent.parent)
+        command = self.config.get("native_command") or []
+        if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
+            raise Conflict("native_runtime requires native_command")
+        backend = self.config.get("backend") or {}
+        deadline = time.monotonic() + float(self.config.get("max_seconds", 1800))
+        processes = {}
+        sessions = {}
+        prompts = {}
+        stdout_paths = {}
+        for index, agent in enumerate(agents):
+            # Start the coordinator slightly earlier so workers can see its tasks.
+            if index > 0:
+                await asyncio.sleep(min(20, max(0, deadline - time.monotonic()) / max(1, len(agents) - 1)))
+            if time.monotonic() >= deadline:
+                break
+            prompt = self.native_team_prompt(agent, index == 0)
+            prompt_file = self.store.root / f"native-prompt-{agent}.txt"
+            prompt_file.write_text(prompt, encoding="utf-8")
+            session = self.store.root / "work" / "shared" / f"pi-session-{agent}"
+            session.mkdir(parents=True, exist_ok=True)
+            argv = [*command,
+                    "--workspace", str(self.store.root / "work" / "shared"),
+                    "--prompt-file", str(prompt_file),
+                    "--session-dir", str(session),
+                    "--model", str(backend.get("model") or ""),
+                    "--thinking", str(self.config.get("native_thinking", "off")),
+                    "--timeout", str(max(1, int(deadline - time.monotonic()))),
+                    "--root", str(self.store.root),
+                    "--harness", harness_root,
+                    "--agent", agent]
+            if self.config.get("native_pi_config"):
+                argv += ["--pi-config", str(self.config["native_pi_config"])]
+            if self.config.get("native_env"):
+                argv += ["--env", str(self.config["native_env"])]
+            if self.config.get("native_pythonpath"):
+                argv += ["--pythonpath", str(self.config["native_pythonpath"])]
+            out = (self.store.root / f"native-{agent}.stdout.txt").open("wb")
+            err = (self.store.root / f"native-{agent}.stderr.txt").open("wb")
+            stdout_paths[agent] = (out, err)
+            self.store.log(agent, "native_start", {"workspace": str(self.store.root / "work" / "shared"),
+                                                   "coordinator": index == 0})
+            processes[agent] = subprocess.Popen(argv, cwd=self.store.root / "work" / "shared",
+                                                stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                                start_new_session=True)
+            sessions[agent] = session
+            prompts[agent] = prompt
+        timed_out = False
+        while processes:
+            remaining = deadline - time.monotonic()
+            alive = {a: p for a, p in processes.items() if p.poll() is None}
+            if not alive:
+                break
+            goal_status = self.store.snapshot()["goal"]["status"]
+            if goal_status == "done":
+                break
+            if remaining <= 0:
+                timed_out = True
+                break
+            await asyncio.sleep(min(5, remaining))
+        for agent, proc in processes.items():
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+        for out, err in stdout_paths.values():
+            try: out.close()
+            except OSError: pass
+            try: err.close()
+            except OSError: pass
+        for agent, session in sessions.items():
+            tokens = {"input_tokens": 0, "output_tokens": 0}
+            for path in session.glob("*.jsonl"):
+                for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if event.get("type") != "message":
+                        continue
+                    message = event.get("message") or {}
+                    if message.get("role") != "assistant":
+                        continue
+                    usage = message.get("usage") or {}
+                    tokens["input_tokens"] += int(usage.get("input") or 0)
+                    tokens["output_tokens"] += int(usage.get("output") or 0)
+            if any(tokens.values()):
+                self.store.record_usage(agent, tokens)
+        snap = self.store.snapshot()
+        unfinished = [t for t in snap["tasks"] if t["status"] not in {"done", "cancelled"}]
+        if snap["goal"]["status"] != "done" and not unfinished and not timed_out:
+            try:
+                self.store.submit_goal(first, "All native-agent tasks completed; see the workspace.",
+                                       "native agents completed the task board", ["native sessions"])
+            except Conflict as exc:
+                self.store.log("harness", "native_goal_submit_failed", {"error": str(exc)[:1000]})
+        snap = self.store.snapshot()
+        if snap["goal"]["status"] == "done":
+            self.reason = "completed"
+        elif timed_out:
+            self.reason = "time_budget_exhausted"
+            self.store.set_status("paused")
+        else:
+            self.reason = "native_finished_incomplete"
+            self.store.set_status("paused")
+        for agent in agents:
+            self.store.agent_state(agent, "stopped")
+        self.store.log("harness", "runner_stopped", {"reason": self.reason, "recoveries": 0,
+                                                    "native": True, "timed_out": timed_out})
+        status = self.store.snapshot()["status"]
+        return {"status": status, "reason": self.reason, "decisions": 0,
+                "format_errors": 0, "recoveries": 0, "run_dir": str(self.store.root),
+                "native_timed_out": timed_out}
+
     async def run(self):
         self.prepare_roster()
+        if self.config.get("native_runtime") or (
+                self.config.get("native_single") and self.config.get("organization") == "single"):
+            return await self.run_native_team()
         if self.config.get("native_single") and self.config.get("organization") == "single":
             return await self.run_native_single()
         parallel = self.config.get("max_parallel_backends", 0)

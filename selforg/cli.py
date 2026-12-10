@@ -28,6 +28,7 @@ max_parallel_backends = 0
 charge_format_errors = false
 max_format_failures = 16
 native_single = false
+native_runtime = false
 native_thinking = "off"
 native_command = []
 native_pi_config = ""
@@ -119,7 +120,7 @@ def load_config(path):
                "idle_recheck_seconds", "max_backend_failures", "stall_seconds", "max_stall_recoveries",
                "protect_hidden_answers", "organization", "shared_workspace", "require_peer_review",
                "min_contributors", "max_parallel_backends", "charge_format_errors", "max_format_failures",
-               "native_single", "native_thinking", "native_command", "native_pi_config", "native_env",
+               "native_single", "native_runtime", "native_thinking", "native_command", "native_pi_config", "native_env",
                "native_pythonpath",
                "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
@@ -140,6 +141,8 @@ def load_config(path):
         raise Conflict("charge_format_errors must be boolean")
     if type(config.setdefault("native_single", False)) is not bool:
         raise Conflict("native_single must be boolean")
+    if type(config.setdefault("native_runtime", False)) is not bool:
+        raise Conflict("native_runtime must be boolean")
     if not isinstance(config.setdefault("native_thinking", "off"), str) or config["native_thinking"] not in {"off", "minimal", "low", "medium", "high", "xhigh", "max"}:
         raise Conflict("native_thinking must be a pi thinking level")
     if not isinstance(config.setdefault("native_command", []), list) or not all(isinstance(x, str) and x for x in config["native_command"]):
