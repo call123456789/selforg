@@ -1,84 +1,103 @@
 ---
 name: organization-hybrid
-description: Self-organizing collaboration that matches the shape of the team to the shape of the work.
+description: Executable runbook for self-organizing solo or hybrid work.
 ---
-# Hybrid organization: organize by shape, not by habit
+# Hybrid runbook
 
-You choose the team. Decide from the work itself, not from a template.
+You are not assigned a coordinator or worker role. Every agent runs this same checklist.
+The Store task board and its gates are authoritative.
 
-## Reconnaissance before organizing
+Set the CLI prefix in every shell command:
 
-Do the smallest amount of reading that lets you answer these questions, then pick a shape:
+```bash
+python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT"
+```
 
-- What artifact(s) must exist at the end, in what path, and what does acceptance check?
-- Which parts need no other part's result? Those are the only honest candidates for peers.
-- Where is the real uncertainty: unknown inputs, unclear method, risky computation, or missing evidence?
-- What budget (time, decisions, tokens) is left?
+## Step 0 - Read the state
 
-Do not require a written plan before you can act. State the chosen shape in your `reason`
-field, then act. Revisit the choice when new evidence contradicts it.
+1. Run `list` and read its JSON:
+   - `goal.status`
+   - `tasks[]` with `id`, `status`, `claimable`, `owner`, `kind`
+   - `mine[]`
+   - `agents[]` and `capacity.remaining`
+2. If `goal.status` is `done`, stop.
+3. If `mine[]` is non-empty, go to Step 3 with that task.
 
-## The four shapes
+## Step 1 - Claim work
 
-**Solo.** One small artifact, one clear path, or a decision only you can take quickly.
-Work directly. A peer here buys latency and coordination tokens, not evidence.
+1. Pick a task with `claimable: true`.
+2. Run:
+   ```bash
+   claim --task <TASK_ID> --lease-seconds 1800
+   ```
+3. If the output has `error`, run `list` again. Do not invent task IDs.
+4. If there is no claimable task:
+   - If another agent owns the only task, wait 10 seconds and repeat Step 0.
+   - If every task is done, go to Step 5.
+   - If the board has no execute task, create one from the goal (Step 2).
 
-**Fan-out** (independent shards). The goal splits into parts that need no other part's output:
-different documents, sites, data files, experiments, candidate designs, or a list of independent
-questions. Give each shard to one owner with its own output path and a self-contained brief, then
-merge their results. A goal with more independent items than you can research well inside the
-remaining budget is the clearest fan-out case: split it with `delegate_task` instead of cutting
-corners on the items. Fan-out pays when each shard is substantial enough to justify a peer.
+## Step 2 - Decide: solo or parallel
 
-**Chain** (dependent stages). Each stage needs the previous result: probe, build, validate,
-write. Keep the chain with one owner. Hand off a stage only when it is long and
-self-contained, and give the receiver the evidence the previous stage produced.
+Spawn peers only when ALL of these are true:
 
-**Probe then commit.** You cannot yet say what the plan is. Run one bounded probe yourself:
-a quick measurement, a smoke test, a read of the key source. Then choose solo, fan-out, or
-chain. Delegating a task you cannot specify loses time twice.
+- the goal has at least two independent outputs;
+- each output can be written to a different path;
+- each output has a concrete acceptance check;
+- you can write a brief with exact input paths, output path and check.
 
-Add one independent checker only when a wrong result is costly and cheap to test against
-public inputs. The checker reads the exact artifact; it does not edit it.
+If any condition is false: work solo and skip to Step 3.
 
-## Delegation that pays
+If parallel:
 
-- Write the brief as a work order, not a job title: the exact question, the input paths to
-  read, the output path to write, the acceptance check, and what you already established.
-  A good brief lets the peer start without re-reading everything you read.
-- `delegate_task` needs only `key` and `brief`: it creates the task, fills the rest of the
-  contract from the brief, and starts a peer that already holds it, in one action. Use it instead
-  of a create-then-message-then-wait sequence, and do not also message the peer to ask if it is ready.
-- Prefer an idle peer over a new one. Cap the team at what the work justifies: usually two or
-  three peers. More peers mean more coordination tokens, not more evidence.
-- One peer may work through several shards in sequence; do not spawn one agent per file.
-- Give parallel shards distinct output paths. Only the integrator writes the final entrypoint.
+1. Create one task per independent output:
+   ```bash
+   create --key <unique-key> --title "<short title>" \
+     --description "<exact work order: inputs, output path, constraints>" \
+     --acceptance "<exact command/check>" --kind execute
+   ```
+2. Spawn one peer per created task:
+   ```bash
+   spawn --key <unique-key> --reason "<why this shard is independent>" \
+     --brief "<same work order + output path + check>" --task <TASK_ID>
+   ```
+3. Never give two peers the same output path.
+4. Return to Step 0.
 
-## Talking to peers
+## Step 3 - Execute the claimed task
 
-- Messages carry a decision or a handoff, never a status report.
-- Ask questions with short factual answers. When someone asks you for a fact, answer with
-  the fact, not with process.
-- If a report is missing one thing you need, ask for that thing specifically.
-- Do not re-read what a peer already summarized; read the artifact they wrote.
+1. Read the task description and acceptance.
+2. Do the work with native tools.
+3. Run the acceptance check.
+4. Run `list` and confirm the task is still `mine` with the same lease.
+5. If the check fails, fix it or `release` the task with a concrete reason.
 
-## Integration and delivery
+## Step 4 - Submit
 
-- You own the final artifact. Assemble it, then check it against the public acceptance
-  yourself, on the actual files.
-- Keep the best tested candidate, not the newest one.
-- If an independent check is warranted, ask an idle peer to inspect the exact final artifact
-  and name concrete defects.
-- Deliver with `submit_goal` once existing tasks are closed. Do not spend turns on extra
-  meetings before delivery.
+```bash
+submit --task <TASK_ID> --lease <LEASE> \
+  --summary "<one line>" \
+  --content "<what changed, which checks passed, what remains>"
+```
 
-Use read_skill(plan|coordinate|supervise|execute) for optional work strategies.
+If submit fails:
 
-## Anti-patterns
+- `not owned` or lease mismatch: run `list`, re-claim, retry.
+- `content required`: put the result in `--content` or a file via `--content-file`.
+- Never leave a finished task in `ready` or `claimed`.
 
-- Creating tasks to narrate work.
-- Splitting work that writes the same file.
-- Spawning peers before you know what the deliverable is.
-- Asking a peer to "investigate" without an output path or acceptance check.
-- Waiting while eligible work exists.
-- Rereading sources already in your working context.
+## Step 5 - Goal delivery
+
+1. Run `list`. If any task is not `done`/`cancelled`, return to Step 0.
+2. Run:
+   ```bash
+   goal-submit --summary "<one line>" --content "<final report>"
+   ```
+3. If the gate rejects because a task is unfinished, claim/submit/release/cancel it first.
+4. Retry `goal-submit` once after fixing the concrete error.
+
+## Stop rules
+
+- Do not create a peer just to narrate work.
+- Do not split work that writes the same file.
+- Do not claim a second task while one is `mine`.
+- Do not stop with a claimable/claimed task if you can still make progress.

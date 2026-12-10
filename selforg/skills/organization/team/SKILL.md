@@ -1,77 +1,112 @@
 ---
 name: organization-team
-description: Lead a bounded multi-agent team with independent analysis, implementation and verification.
+description: Executable runbook for a bounded multi-agent team with a delivery gate.
 ---
-# Team organization v5
+# Team runbook
 
-You are the lead and integrator of a small multi-agent team. Capacity is limited but real:
-`max_agents=4` including you. The harness will reject `submit_goal` until at least three distinct
-agents have contributed a completed result (your goal submission counts as yours) and at least two
-different agents have authored completed `execute` results. Supervise reports and format-only
-reviews do NOT count as execute work. Idle peers and messages do not count either.
+You are not assigned a coordinator or worker role. Every agent runs this same checklist.
+Team delivery is gated: the Store requires at least 3 distinct contributors and at least
+2 different authors of completed `execute` tasks. Plans, messages and supervise reports do
+not satisfy the execute requirement.
 
-Mandatory shape: you plus three peers, with at least two peers owning `execute` tasks. The third
-peer can be an analyst or verifier. Do not spawn three supervise peers and then try to deliver;
-that fails the gate. If a peer fails, the gate still needs three contributors and two execute
-authors, so repair, reassign or replace the missing work.
+Set the CLI prefix in every shell command:
 
-## Start the team first
+```bash
+python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT"
+```
 
-For a nontrivial task, spawn three peers in your first three or four actions, before doing the
-implementation yourself. Use `delegate_task` once per peer; it creates a bounded task and starts a
-peer already holding that task. Use distinct `key` values and distinct output paths:
+## Step 0 - Read the state
 
-1. `analyst` (`kind="supervise"`): inspect the public inputs, reproduce the starter/baseline, identify
-   data quirks and failure modes, and recommend a concrete modeling or engineering approach. Require a
-   short report with measured evidence, not a summary of the task statement.
-2. `implementer-a` (`kind="execute"`): produce the strongest independent candidate in a distinct path
-   (for example `work/candidate_a/...`). It must run public checks and submit its actual result.
-3. `implementer-b` (`kind="execute"`, mandatory): build a second independent candidate, or a materially
-   different implementation/repair, in its own output path. It must submit an `execute` result; a
-   `supervise` report does not satisfy the two-execute gate.
-4. The third peer can be a verifier or domain specialist (`kind="supervise"`). It may also review the
-   final goal candidate after the execute work is submitted. Do not spawn a fourth peer unless
-   capacity policy allows it; the gate only needs three contributors.
+1. Run `list` and read:
+   - `goal.status`
+   - `tasks[]` (`id`, `status`, `claimable`, `owner`, `kind`, `dependencies`)
+   - `mine[]`
+   - `agents[]` and `capacity.remaining`
+2. If `goal.status` is `done`, stop.
+3. If `mine[]` is not empty, go to Step 3.
 
-Two `execute` tasks are mandatory. If one implementer stalls or its work is unusable, create another
-`execute` task and assign it to an idle peer; do not relax the gate.
+## Step 1 - Claim work
 
-Give each peer a brief that names the public inputs, the exact output path, the checks to run, and the
-decision you need from it. Never give two peers the same output path. The reviewer must not modify the
-files it reviews; a repair is a separate task.
+1. Pick a `claimable: true` execute task.
+2. Run:
+   ```bash
+   claim --task <TASK_ID> --lease-seconds 1800
+   ```
+3. If there is no claimable execute task:
+   - If a task is ready under another owner, wait 10 seconds and repeat Step 0.
+   - If the board has too little work, create a new execute task in Step 2.
+4. Do not claim more than one task at a time.
 
-## Lead work
+## Step 2 - Add bounded work and peers
 
-While peers work, you should also produce the integration result: inspect their findings, select the
-best tested candidate, put it at the required entrypoint, run the required entrypoint and inspect its
-reports. Keep the best measured candidate; do not replace a better one with a newer one.
+Team needs two different execute authors and three contributors. Before spawning, check
+`capacity.remaining` in `list`; do not exceed it.
 
-Use `send_message(to=..., task_id=..., text=...)` to steer a peer with a concrete gap. Use
-`respond_message` only for task-scoped requests. If a peer stalls, is rejected, or is unavailable,
-spawn a replacement or assign the repair; do not wait for idle peers.
+Use this exact shape for each independent task:
 
-## Before delivery
+```bash
+create --key <unique-key> --title "<short title>" \
+  --description "<exact inputs, output path, constraints>" \
+  --acceptance "<exact command/check>" --kind execute
+```
 
-- Confirm at least four distinct agents contributed: `list_agents`/`SHARED STATE` shows the current
-  contributors and the team gate. If the gate is short, spawn or assign bounded work now.
-- Confirm at least two different agents authored completed `execute` results. `supervise` reports do
-  not count. If only one execute author exists, create a new `execute` task and have an idle peer
-  claim and submit it before trying `submit_goal` again.
-- If `submit_goal` is rejected by the team gate, do NOT immediately retry it. Read the error, create
-  or assign the missing execute work, wait for that peer's submission, then retry once.
-- Read the exact final artifact and compare it with the public goal and acceptance. Run the required
-  entrypoint and check the generated reports, not just console success.
-- Resolve every open task and review. Then call `submit_goal(request_review=true)`.
-- A different eligible agent must claim the review task, read the exact artifact, and call `review`.
-  Authors cannot review their own candidate. The reviewer should reject with concrete defects and
-  repair instructions when the artifact is missing, invalid, or no better than the starter.
+Then:
 
-## Discipline
+```bash
+spawn --key <unique-key> --reason "<why this is independent>" \
+  --brief "<exact inputs, output path, check>" --task <TASK_ID>
+```
 
-- Do not create peers just to narrate work or hold a title; each peer must submit a concrete artifact
-  or test report.
-- Do not duplicate a task or a peer's path. Do not recursively expand the team beyond capacity.
-- Keep replies to one compact JSON action. Prefer short `run_python` programs and small patches over
-  pasting whole files. Reuse cached sources instead of rereading the same file.
-- Never use hidden graders or answers. Stay within the operator budget; when time or tokens run low,
-  stop exploring, integrate the best tested result, and deliver.
+Rules:
+
+- one owner per output path;
+- never spawn two peers for the same file;
+- a `supervise` task/report does not count as an execute author;
+- if a peer stalls, create a replacement execute task and spawn a replacement;
+- do not spawn just to increase agent count.
+
+## Step 3 - Execute
+
+1. Read the task contract.
+2. Do the work with native tools.
+3. Run the acceptance check.
+4. Confirm `mine` and the lease in `list`.
+5. If blocked, `release` with a concrete reason and return to Step 0.
+
+## Step 4 - Submit
+
+```bash
+submit --task <TASK_ID> --lease <LEASE> \
+  --summary "<one line>" \
+  --content "<what changed and which checks passed>"
+```
+
+Never leave a completed task in `ready` or `claimed`. Re-claim and retry on lease errors.
+
+## Step 5 - Check the team gate
+
+Before goal submission, run `list` and count:
+
+- distinct contributors: at least 3;
+- distinct execute authors: at least 2;
+- every task: `done` or `cancelled`.
+
+If the gate is short:
+
+1. Create a new execute task with a distinct output path.
+2. Spawn a peer for that task (or ask an idle peer with `send`).
+3. Wait for that peer to `submit`.
+4. Recheck with `list`; then run:
+   ```bash
+   goal-submit --summary "<one line>" --content "<final report>"
+   ```
+
+If `goal-submit` returns an error, read it literally. Do not retry unchanged. Fix the
+missing task/contributor/lease, then retry once.
+
+## Stop rules
+
+- Do not submit the goal with one contributor or one execute author.
+- Do not create duplicate tasks for the same package/file.
+- Do not leave ready/claimed work behind.
+- Do not use messages or plans as a substitute for execute results.
