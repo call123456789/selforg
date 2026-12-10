@@ -29,8 +29,9 @@ max_agents = 4
 
 ### Native agent runtime (v10+)
 
-Set `native_runtime = true` in `[run]` to run every organization mode through the same
-native-pi agent runtime instead of the JSON action loop:
+**Native runtime is the default for benchmark runs.** `bench.py` now runs every
+organization mode through the same native-pi agent runtime; `--json-backend` is the
+explicit opt-out for the legacy JSON action loop.
 
 - one initial agent; it may create tasks and `spawn` peers dynamically;
 - each agent is a real `pi` process with native `read`/`bash`/`edit`/`write` tools;
@@ -40,9 +41,9 @@ native-pi agent runtime instead of the JSON action loop:
   and Store gates, not by a separate runtime;
 - `team` is not an active organization mode; it was removed after v5.
 
-Related config keys: `native_command`, `native_thinking`, `native_pi_config`,
-`native_env`, `native_pythonpath`. The JSON action backend remains available as a
-fallback when `native_runtime` is false.
+For a direct `selforg init` run (not via `bench.py`), set `native_runtime = true` and
+provide `native_command`/`native_pi_config`; the JSON backend is only the explicit
+fallback.
 
 每次决策都会注入 `skills/organization/<模式>/SKILL.md`，共同的 plan/coordinate/supervise/execute 技能仍按任务加载，组织规则优先。`status.json` 和共享状态的 `organization` 记录模式、中心化协调者 ID 和实质贡献者。模式初始化后固定；比较不同模式应使用新的 run 目录，恢复旧运行时沿用其模式；早期没有模式字段的运行按 hybrid 处理。
 
