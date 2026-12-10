@@ -1,6 +1,8 @@
 """Asynchronous peers. Scheduling resources is deterministic; selecting work is not."""
 from __future__ import annotations
 
+import ast
+
 import asyncio
 from contextlib import contextmanager, suppress
 import difflib
@@ -9,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import time
@@ -236,6 +239,63 @@ class Toolset:
         self.workspace.mkdir(parents=True, exist_ok=True)
         mcp_config = config.get("mcp") or {}
         self.mcp = McpTools(mcp_config, store.root, self.workspace) if mcp_config.get("enabled") else None
+        self._syntax_seen: dict[str, float] = {}
+
+    def _snapshot(self, action, args):
+        """Copy the shared workspace to a named checkpoint, or restore it."""
+        name = str(args.get("name", "")).strip()
+        if not name or len(name) > 64 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in name):
+            raise Conflict("checkpoint name must be 1-64 characters of letters, digits, _ or -")
+        root = self.store.root / "checkpoints"
+        root.mkdir(exist_ok=True)
+        target = root / name
+        if action == "checkpoint":
+            if target.exists():
+                shutil.rmtree(target)
+            shutil.copytree(self.workspace, target, symlinks=True,
+                            ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git"))
+            files = sum(1 for _ in target.rglob("*") if _.is_file())
+            return {"checkpoint": name, "files": files}
+        if not target.is_dir():
+            raise Conflict(f"Unknown checkpoint {name!r}; create one with checkpoint before restoring")
+        for item in list(self.workspace.iterdir()):
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(item)
+            else:
+                item.unlink()
+        for item in target.iterdir():
+            if item.is_dir() and not item.is_symlink():
+                shutil.copytree(item, self.workspace / item.name, symlinks=True)
+            else:
+                shutil.copy2(item, self.workspace / item.name, follow_symlinks=False)
+        return {"restored": name}
+
+    def syntax_check(self):
+        """Report syntax errors in Python files changed since the last call.
+
+        A broken file silently zeroes every downstream check, so the error goes
+        straight back to the agent instead of waiting for a final grade.
+        """
+        errors = []
+        try:
+            files = list(self.workspace.rglob("*.py"))
+        except OSError:
+            return errors
+        for path in files:
+            if "__pycache__" in path.parts or ".git" in path.parts:
+                continue
+            try:
+                stamp = path.stat().st_mtime
+            except OSError:
+                continue
+            if self._syntax_seen.get(str(path)) == stamp:
+                continue
+            self._syntax_seen[str(path)] = stamp
+            try:
+                ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            except SyntaxError as exc:
+                errors.append(f"{path.relative_to(self.workspace)}:{exc.lineno}: {exc.msg}")
+        return errors[:8]
 
     def _path(self, path, *, write=False):
         if not isinstance(path, str) or len(path) > 2000:
@@ -661,6 +721,8 @@ class Toolset:
                 return await self.mcp.call_tool(a, args["server"], args["tool"], args["arguments"])
             except McpError as exc:
                 raise Conflict(str(exc)) from exc
+        if action in {"checkpoint", "restore"}:
+            return self._snapshot(action, args)
         if action == "wait":
             return {"status": "waiting", "reason": str(args.get("reason", ""))[:1000]}
         raise Conflict("Unsupported action")
@@ -909,6 +971,10 @@ class Runner:
                         result = await tools.execute(reply.action, reply.arguments)
                     except (Conflict, KeyError, TypeError, OSError, UnicodeError, TimeoutError) as exc:
                         result = {"error": str(exc)[:2000], "retry_with_fresh_state": True}
+                    if isinstance(result, dict):
+                        broken = tools.syntax_check()
+                        if broken:
+                            result["syntax_errors"] = broken
                     AgentContext(self.store, agent, self.config).record(reply.action, reply.arguments, reply.reason, result)
                     audited = (audit_result({k: v for k, v in result.items() if k not in {"tasks", "candidates"}})
                                if isinstance(result, dict) else audit_result(result))
