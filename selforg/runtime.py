@@ -1161,35 +1161,34 @@ Operational constraints:
                 "elapsed_seconds": elapsed, "native_exit_code": code,
                 "native_timed_out": timed_out, "run_dir": str(self.store.root)}
 
-    def native_team_prompt(self, agent, coordinator):
+    def native_team_prompt(self, agent):
         snap = self.store.snapshot(agent)
         goal = snap["goal"]
         goal_text = goal["description"].split("\n\nWorkspace tools:", 1)[0]
+        mode = self.config.get("organization", "hybrid")
         tasks = snap["tasks"]
-        cli = (f"python /opt/selforg/selforg_agent_cli.py --root /runstate --agent {agent}")
+        agents = snap["agents"]
+        cli = f"python /opt/selforg/selforg_agent_cli.py --root /runstate --agent {agent}"
         examples = f"""COORDINATION CLI (run it with bash):
   {cli} list
+  {cli} get --task <TASK_ID>
   {cli} claim --task <TASK_ID> --lease-seconds 1800
   {cli} create --key <unique> --title <title> --description <what/why> --acceptance <how to verify> --kind execute
+  {cli} spawn --key <unique> --reason <why> --brief <exact work order> [--task <TASK_ID>]
   {cli} submit --task <TASK_ID> --lease <LEASE> --summary <one line> --content "<result summary>"
   {cli} send --to <agent> --text "<message>"
   {cli} messages
   {cli} goal-submit --summary "<one line>" --content "<final summary>"
 The CLI prints JSON. Use `list` before claiming. One claimed task per agent at a time."""
-        role = ""
-        if self.config.get("organization") != "single":
-            if coordinator:
-                role = """You are the coordinator. If the board contains only a plan task, claim it,
-create 2-4 independent execute tasks with the CLI so peers can work, then submit the plan.
-Then claim and execute one task yourself. Keep the board small; do not create duplicate tasks.
-When all work tasks are done, submit the goal."""
-            else:
-                role = """You are a worker. List the board, claim a ready execute task, and do it.
-If no execute task is ready yet, poll every few seconds; do not duplicate the coordinator's
-tasks. Submit each finished task with its lease. Message the coordinator if blocked. When the
-board has no unfinished work, one agent should submit the goal."""
-        return f"""You are agent {agent} in a selforg run. Work in /workspace (shared workspace).
-{role}
+        return f"""You are an autonomous coding agent in a selforg run. Work in /workspace (shared workspace).
+
+MODE: {mode}
+You have no preassigned role. Decide what the work needs and act accordingly.
+If you need organization guidance, read the mode skill (and other skills) yourself:
+  /opt/selforg/selforg/skills/organization/{mode}/SKILL.md
+  /opt/selforg/selforg/skills/
+Do not wait for a coordinator or a role assignment. You may work alone, create tasks, spawn
+bounded peers, or coordinate, depending on what the goal and the Store gates require.
 
 GOAL:
 {goal_text}
@@ -1200,30 +1199,30 @@ ACCEPTANCE:
 CURRENT TASKS:
 {json.dumps(tasks, ensure_ascii=False)[:6000]}
 
+CURRENT AGENTS:
+{json.dumps(agents, ensure_ascii=False)[:3000]}
+
 {examples}
 
 Use your native tools (read, bash, edit, write) for the actual coding. Do not emit JSON actions;
 do not ask questions. Do not modify tests or validation files. There is no network.
 The workspace is shared; coordinate through the CLI and avoid overwriting peers' work.
+The Store gates are authoritative: if a mode requires contributors or an assignment, the CLI
+will say so; read the mode skill and adapt. Spawned agents start automatically.
 """
 
     async def run_native_team(self):
-        """Run every agent as a native pi process; the Store task board is the coordination API."""
+        """Run native pi agents; one initial agent, dynamic spawn, Store gates unchanged."""
         self.store.set_status("running")
-        agents = list(self.backends)
-        if not agents:
-            raise Conflict("native runtime has no agents")
-        first = agents[0]
+        first = next(iter(self.backends))
         snap = self.store.snapshot()
         if not snap["tasks"]:
             goal = snap["goal"]
-            kind = "execute" if self.config.get("organization") == "single" else "plan"
-            title = "Complete the goal" if kind == "execute" else "Plan and decompose the goal"
             try:
-                self.store.activate_skill(first, kind)
-                self.store.create_task(first, key=("main" if kind == "execute" else "plan"),
-                                       title=title, description=goal["description"],
-                                       acceptance=goal["acceptance"], kind=kind)
+                self.store.activate_skill(first, "execute")
+                self.store.create_task(first, key="goal-task", title="Complete the goal",
+                                       description=goal["description"],
+                                       acceptance=goal["acceptance"], kind="execute")
             except Conflict as exc:
                 self.store.log("harness", "native_task_seed_failed", {"error": str(exc)[:1000]})
         harness_root = str(Path(__file__).resolve().parent.parent)
@@ -1234,15 +1233,13 @@ The workspace is shared; coordinate through the CLI and avoid overwriting peers'
         deadline = time.monotonic() + float(self.config.get("max_seconds", 1800))
         processes = {}
         sessions = {}
-        prompts = {}
-        stdout_paths = {}
-        for index, agent in enumerate(agents):
-            # Start the coordinator slightly earlier so workers can see its tasks.
-            if index > 0:
-                await asyncio.sleep(min(20, max(0, deadline - time.monotonic()) / max(1, len(agents) - 1)))
-            if time.monotonic() >= deadline:
-                break
-            prompt = self.native_team_prompt(agent, index == 0)
+        outputs = {}
+
+        def start_agent(agent):
+            if agent in processes:
+                return
+            self.store.register(agent)
+            prompt = self.native_team_prompt(agent)
             prompt_file = self.store.root / f"native-prompt-{agent}.txt"
             prompt_file.write_text(prompt, encoding="utf-8")
             session = self.store.root / "work" / "shared" / f"pi-session-{agent}"
@@ -1265,35 +1262,36 @@ The workspace is shared; coordinate through the CLI and avoid overwriting peers'
                 argv += ["--pythonpath", str(self.config["native_pythonpath"])]
             out = (self.store.root / f"native-{agent}.stdout.txt").open("wb")
             err = (self.store.root / f"native-{agent}.stderr.txt").open("wb")
-            stdout_paths[agent] = (out, err)
-            self.store.log(agent, "native_start", {"workspace": str(self.store.root / "work" / "shared"),
-                                                   "coordinator": index == 0})
+            outputs[agent] = (out, err)
+            self.store.log(agent, "native_start", {"workspace": str(self.store.root / "work" / "shared")})
             processes[agent] = subprocess.Popen(argv, cwd=self.store.root / "work" / "shared",
                                                 stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                                 start_new_session=True)
             sessions[agent] = session
-            prompts[agent] = prompt
+
+        start_agent(first)
         timed_out = False
-        while processes:
-            remaining = deadline - time.monotonic()
-            alive = {a: p for a, p in processes.items() if p.poll() is None}
-            if not alive:
+        while time.monotonic() < deadline:
+            snap = self.store.snapshot()
+            if snap["goal"]["status"] == "done":
                 break
-            goal_status = self.store.snapshot()["goal"]["status"]
-            if goal_status == "done":
+            for member in snap["agents"]:
+                agent = member["id"]
+                if agent not in processes:
+                    start_agent(agent)
+            if all(proc.poll() is not None for proc in processes.values()):
                 break
-            if remaining <= 0:
-                timed_out = True
-                break
-            await asyncio.sleep(min(5, remaining))
-        for agent, proc in processes.items():
+            await asyncio.sleep(min(3, max(0.1, deadline - time.monotonic())))
+        else:
+            timed_out = True
+        for proc in processes.values():
             if proc.poll() is None:
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
                 proc.wait()
-        for out, err in stdout_paths.values():
+        for out, err in outputs.values():
             try: out.close()
             except OSError: pass
             try: err.close()
@@ -1317,14 +1315,15 @@ The workspace is shared; coordinate through the CLI and avoid overwriting peers'
             if any(tokens.values()):
                 self.store.record_usage(agent, tokens)
         snap = self.store.snapshot()
-        unfinished = [t for t in snap["tasks"] if t["status"] not in {"done", "cancelled"}]
-        if snap["goal"]["status"] != "done" and not unfinished and not timed_out:
-            try:
-                self.store.submit_goal(first, "All native-agent tasks completed; see the workspace.",
-                                       "native agents completed the task board", ["native sessions"])
-            except Conflict as exc:
-                self.store.log("harness", "native_goal_submit_failed", {"error": str(exc)[:1000]})
-        snap = self.store.snapshot()
+        if snap["goal"]["status"] != "done":
+            unfinished = [t for t in snap["tasks"] if t["status"] not in {"done", "cancelled"}]
+            if not unfinished and not timed_out:
+                try:
+                    self.store.submit_goal(first, "All native-agent tasks completed; see the workspace.",
+                                           "native agents completed the task board", ["native sessions"])
+                except Conflict as exc:
+                    self.store.log("harness", "native_goal_submit_failed", {"error": str(exc)[:1000]})
+            snap = self.store.snapshot()
         if snap["goal"]["status"] == "done":
             self.reason = "completed"
         elif timed_out:
@@ -1333,7 +1332,7 @@ The workspace is shared; coordinate through the CLI and avoid overwriting peers'
         else:
             self.reason = "native_finished_incomplete"
             self.store.set_status("paused")
-        for agent in agents:
+        for agent in processes:
             self.store.agent_state(agent, "stopped")
         self.store.log("harness", "runner_stopped", {"reason": self.reason, "recoveries": 0,
                                                     "native": True, "timed_out": timed_out})

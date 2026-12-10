@@ -52,6 +52,13 @@ def main(argv=None):
     p.add_argument("--acceptance", required=True)
     p.add_argument("--kind", default="execute")
 
+    p = sub.add_parser("spawn")
+    p.add_argument("--key", required=True)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--brief", required=True)
+    p.add_argument("--task", default=None)
+    p.add_argument("--backend", default=None)
+
     p = sub.add_parser("claim")
     p.add_argument("--task", required=True)
     p.add_argument("--lease-seconds", type=int, default=1800)
@@ -95,7 +102,8 @@ def main(argv=None):
             tasks = snap["tasks"]
             if not args.all:
                 tasks = [t for t in tasks if t["status"] not in {"done", "cancelled"}]
-            emit({"goal": snap["goal"], "tasks": tasks, "mine": snap["mine"]})
+            emit({"goal": snap["goal"], "tasks": tasks, "mine": snap["mine"],
+                  "agents": snap["agents"], "capacity": snap["capacity"]})
         if args.command == "get":
             snap = store.snapshot(agent)
             task = next((t for t in snap["tasks"] if t["id"] == args.task), None)
@@ -111,6 +119,10 @@ def main(argv=None):
                                      description=args.description,
                                      acceptance=args.acceptance, kind=args.kind)
             emit(task)
+        if args.command == "spawn":
+            emit(store.spawn(agent, key=args.key, reason=args.reason,
+                             brief=args.brief, task_id=args.task,
+                             backend=args.backend))
         if args.command == "claim":
             snap = store.snapshot(agent)
             task = next((t for t in snap["tasks"] if t["id"] == args.task), None)

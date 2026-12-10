@@ -258,6 +258,8 @@ def load_config(path):
         config["agents"] = agents
     else:
         config["agents"] = [{"id": f"agent-{i+1}"} for i in range(config["workers"])]
+    if config.get("native_runtime") and len(config["agents"]) != 1:
+        raise Conflict("native_runtime starts with exactly one initial agent; it may spawn peers at runtime")
     if error := setup_error(organization, len(config["agents"]), config["max_agents"]):
         raise Conflict(error)
     config["protect_hidden_answers"] = config.get("protect_hidden_answers", False)
