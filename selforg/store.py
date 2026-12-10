@@ -78,8 +78,6 @@ class Store:
             raise Conflict(error)
         if type(min_contributors) is not int or not 0 <= min_contributors <= 32:
             raise Conflict("min_contributors must be an integer from 0 to 32")
-        if organization == "team" and min_contributors < 3:
-            raise Conflict("team organization requires min_contributors >= 3")
         if min_contributors > max_agents:
             raise Conflict("min_contributors cannot exceed max_agents")
         if organization == "single":

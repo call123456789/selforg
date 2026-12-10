@@ -6,6 +6,7 @@ description: Executable runbook for self-organizing solo or hybrid work.
 
 You are not assigned a coordinator or worker role. Every agent runs this same checklist.
 The Store task board and its gates are authoritative.
+Optional work strategies: read_skill(plan|coordinate|supervise|execute).
 
 Set the CLI prefix in every shell command:
 

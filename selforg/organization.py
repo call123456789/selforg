@@ -5,17 +5,16 @@ from dataclasses import dataclass
 import json
 
 
-MODES = {"hybrid", "single", "centralized", "decentralized", "team"}
+MODES = {"hybrid", "single", "centralized", "decentralized"}
 
 
 def setup_error(mode, seed_count, max_agents):
     if not isinstance(mode, str) or mode not in MODES:
-        return "organization must be hybrid, single, centralized, decentralized or team"
+        return "organization must be hybrid, single, centralized or decentralized"
     if mode in {"single", "centralized"} and seed_count != 1:
         return f"{mode} organization requires exactly one initial agent"
-    minimum = 3 if mode == "team" else 2
-    if mode in {"centralized", "decentralized", "team"} and max_agents < minimum:
-        return f"{mode} organization requires max_agents >= {minimum}"
+    if mode in {"centralized", "decentralized"} and max_agents < 2:
+        return f"{mode} organization requires max_agents >= 2"
     return None
 
 
@@ -33,12 +32,6 @@ def contributors(c):
     return sorted(authors)
 
 
-def execute_contributors(c):
-    """Distinct agents whose completed execute work carries a submitted result."""
-    return {row[0] for row in c.execute("""SELECT DISTINCT r.author FROM tasks t
-        JOIN candidates r ON r.id=t.result_id
-        WHERE t.kind='execute' AND t.status='done'
-        AND r.status IN ('accepted','unreviewed')""")}
 
 
 @dataclass(frozen=True)
@@ -88,21 +81,6 @@ class Organization:
                         return "centralized organization: wait for the coordinator to submit its plan"
             if action == "submit_goal":
                 return self.delivery_error(c)
-        elif self.mode == "team":
-            if action == "submit_goal":
-                required = max(3, self.min_contributors)
-                names = set(contributors(c)) | {agent}
-                executors = execute_contributors(c)
-                if len(names) < required or len(executors) < 2:
-                    current = ", ".join(sorted(names)) if names else "none"
-                    done = ", ".join(sorted(executors)) if executors else "none"
-                    return ("team organization: delivery requires at least "
-                            f"{required} distinct contributors (the submitting lead counts) and at least "
-                            "two distinct execute-task authors; currently contributors: "
-                            f"{current}; execute authors: {done}. NOT READY: do not call submit_goal again "
-                            "until a second different agent submits an execute result. Create a new "
-                            "execute task and have an idle peer claim and submit it; supervise reports, plans, "
-                            "messages and format-only reviews do not count.")
         elif self.mode == "decentralized":
             if (action == "create_task" and kind == "plan") or (action == "claim_task" and task["kind"] == "plan"):
                 return "decentralized organization: propose bounded work and negotiate with peers; no global planning task"

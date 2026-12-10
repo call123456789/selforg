@@ -167,13 +167,8 @@ def load_config(path):
         config["max_agents"] = 1
     if type(config.setdefault("require_peer_review", False)) is not bool:
         raise Conflict("require_peer_review must be boolean")
-    if organization == "team":
-        if config["min_contributors"] < 3:
-            raise Conflict("team organization requires min_contributors >= 3")
-        if config["min_contributors"] > config["max_agents"]:
-            raise Conflict("min_contributors cannot exceed max_agents")
-    if config["require_peer_review"] and (organization not in {"hybrid", "decentralized", "team"} or config["max_agents"] < 2):
-        raise Conflict("require_peer_review needs hybrid/decentralized/team and max_agents>=2")
+    if config["require_peer_review"] and (organization not in {"hybrid", "decentralized"} or config["max_agents"] < 2):
+        raise Conflict("require_peer_review needs hybrid/decentralized and max_agents>=2")
     if config["max_parallel_backends"] > 32:
         raise Conflict("max_parallel_backends must be 0-32")
     if not 1 <= config["max_agents"] <= 32 or config["workers"] > config["max_agents"] or config["max_tasks"] > 1000:

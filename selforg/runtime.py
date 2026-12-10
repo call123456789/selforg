@@ -148,16 +148,6 @@ def recovery_hint(snapshot):
             return (f"Centralized coordinator: assign ready execute task(s) {ids}. Spawn a worker with "
                     "task_id=<id> or send a task-scoped request; do not claim execute yourself.")
 
-    if organization.get("mode") == "team":
-        required = organization.get("min_contributors", 0)
-        names = organization.get("contributors", [])
-        if required and snapshot["goal"]["status"] == "ready" and len(names) < required:
-            current = ", ".join(names) if names else "none"
-            return (f"Team delivery needs at least {required} distinct contributors (the submitting lead "
-                    f"counts); currently {len(names)}: {current}. Spawn or assign bounded execute/supervise "
-                    "work now and make sure each peer submits a concrete result. Idle peers, plans, messages "
-                    "and format-only reviews do not count.")
-
     reviews = [t for t in tasks if t["status"] == "ready" and t.get("review_candidate_id")]
     if reviews:
         task = reviews[0]
@@ -1161,7 +1151,7 @@ Operational constraints:
                 "elapsed_seconds": elapsed, "native_exit_code": code,
                 "native_timed_out": timed_out, "run_dir": str(self.store.root)}
 
-    def native_team_prompt(self, agent):
+    def native_runtime_prompt(self, agent):
         snap = self.store.snapshot(agent)
         goal = snap["goal"]
         goal_text = goal["description"].split("\n\nWorkspace tools:", 1)[0]
@@ -1211,7 +1201,7 @@ The Store gates are authoritative: if a mode requires contributors or an assignm
 will say so; read the mode skill and adapt. Spawned agents start automatically.
 """
 
-    async def run_native_team(self):
+    async def run_native_runtime(self):
         """Run native pi agents; one initial agent, dynamic spawn, Store gates unchanged."""
         self.store.set_status("running")
         first = next(iter(self.backends))
@@ -1239,7 +1229,7 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
             if agent in processes:
                 return
             self.store.register(agent)
-            prompt = self.native_team_prompt(agent)
+            prompt = self.native_runtime_prompt(agent)
             prompt_file = self.store.root / f"native-prompt-{agent}.txt"
             prompt_file.write_text(prompt, encoding="utf-8")
             session = self.store.root / "work" / "shared" / f"pi-session-{agent}"
@@ -1345,7 +1335,7 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
         self.prepare_roster()
         if self.config.get("native_runtime") or (
                 self.config.get("native_single") and self.config.get("organization") == "single"):
-            return await self.run_native_team()
+            return await self.run_native_runtime()
         if self.config.get("native_single") and self.config.get("organization") == "single":
             return await self.run_native_single()
         parallel = self.config.get("max_parallel_backends", 0)
