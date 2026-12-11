@@ -33,12 +33,13 @@ max_agents = 4
 organization mode through the same native-pi agent runtime; `--json-backend` is the
 explicit opt-out for the legacy JSON action loop.
 
-- one initial agent; it may create tasks and `spawn` peers dynamically;
-- each agent is a real `pi` process with native `read`/`bash`/`edit`/`write` tools;
-- coordination goes through `selforg_agent_cli.py` (`list`, `get`, `create`, `claim`,
-  `spawn`, `submit`, `messages`, `goal-submit`);
-- `single`/`centralized`/`decentralized`/`hybrid` differ only by their skill documents
-  and Store gates, not by a separate runtime;
+- one initial agent; each agent is a real `pi` process with native
+  `read`/`bash`/`edit`/`write` tools;
+- **single** works directly: no task board, no `selforg_agent_cli`, no claim/submit/spawn;
+- **hybrid/centralized/decentralized** use `selforg_agent_cli.py` for the task board
+  (`list`, `get`, `create`, `claim`, `spawn`, `submit`, `messages`, `goal-submit`) and
+  may spawn peers dynamically;
+- modes differ only by their skill documents and Store gates, not by a separate runtime;
 - `team` is not an active organization mode; it was removed after v5.
 
 For a direct `selforg init` run (not via `bench.py`), set `native_runtime = true` and

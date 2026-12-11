@@ -1224,6 +1224,27 @@ Operational constraints:
         mode = self.config.get("organization", "hybrid")
         tasks = snap["tasks"]
         agents = snap["agents"]
+        if mode == "single":
+            return f"""You are an autonomous coding agent in a single-agent selforg run. Work in /workspace.
+
+MODE: single
+Work directly on the goal yourself. Do NOT use the selforg task board or
+selforg_agent_cli: do not list/claim/create/submit tasks, do not spawn peers, and do
+not wait for a role. The native tools (read, bash, edit, write) are the whole workflow.
+Read the single-native skill if you need the exact rules:
+  /opt/selforg/selforg/skills/organization/single-native/SKILL.md
+
+GOAL:
+{goal_text}
+
+ACCEPTANCE:
+{goal['acceptance']}
+
+Run the project's checks yourself, fix failures, and leave the completed implementation
+in /workspace. Do not emit JSON actions; do not ask questions; do not modify tests or
+validation files. There is no network. Aim to finish within about
+{max(1, int(self.config.get("max_seconds", 1800)) // 60)} minutes.
+"""
         cli = f"python /opt/selforg/selforg_agent_cli.py --root /runstate --agent {agent}"
         examples = f"""COORDINATION CLI (run it with bash):
   {cli} list
@@ -1272,7 +1293,7 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
         self.store.set_status("running")
         first = next(iter(self.backends))
         snap = self.store.snapshot()
-        if not snap["tasks"]:
+        if not snap["tasks"] and self.config.get("organization") != "single":
             goal = snap["goal"]
             try:
                 self.store.activate_skill(first, "execute")
