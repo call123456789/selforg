@@ -51,6 +51,18 @@ Every command in this runbook uses:
 python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT"
 ```
 
+## Step -1 - Preflight (required)
+
+Run:
+
+```bash
+python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT" preflight --mode hybrid
+```
+
+This returns the skill text and claims a ready task. Read the returned skill before acting.
+If no task is returned, run `list`, create or choose a ready task, and claim it. Do not edit
+or write files until a task is claimed.
+
 ## Step 0 - Read the state
 
 1. Run `list` and read its JSON:

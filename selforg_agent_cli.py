@@ -52,6 +52,10 @@ def main(argv=None):
     p.add_argument("--acceptance", required=True)
     p.add_argument("--kind", default="execute")
 
+    p = sub.add_parser("preflight")
+    p.add_argument("--mode", default="hybrid")
+    p.add_argument("--lease-seconds", type=int, default=1800)
+
     p = sub.add_parser("spawn")
     p.add_argument("--key", required=True)
     p.add_argument("--reason", required=True)
@@ -93,6 +97,19 @@ def main(argv=None):
     store = Store(Path(args.root))
     agent = args.agent
     try:
+        if args.command == "preflight":
+            skill_path = Path("/opt/selforg/selforg/skills/organization") / args.mode / "SKILL.md"
+            skill_text = skill_path.read_text(encoding="utf-8") if skill_path.is_file() else ""
+            store.log(agent, "skill_read", {"mode": args.mode, "path": str(skill_path),
+                                            "chars": len(skill_text)})
+            snap = store.snapshot(agent)
+            task = next((t for t in snap["tasks"] if t.get("claimable")), None)
+            claimed = None
+            if task:
+                store.activate_skill(agent, task["kind"])
+                claimed = store.claim(agent, task["id"], lease_seconds=args.lease_seconds)
+            emit({"skill_path": str(skill_path), "skill": skill_text[:16000],
+                  "task": claimed, "claimable_before": task["id"] if task else None})
         if args.command == "status":
             snap = store.snapshot(agent)
             emit({"status": snap["status"], "goal": snap["goal"], "tasks": snap["tasks"],
