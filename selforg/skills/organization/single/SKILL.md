@@ -1,3 +1,7 @@
+> **Native runtime:** for `native_runtime=true`, do **not** use the task board or
+> `selforg_agent_cli.py`; work directly and follow `organization/single-native/SKILL.md`.
+> The task-board/claim/submit instructions below apply only to the legacy JSON action runtime.
+
 ---
 name: organization-single
 description: Complete the operator goal with one agent and no delegation or peer review.
