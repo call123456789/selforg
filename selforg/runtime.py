@@ -1224,6 +1224,18 @@ Operational constraints:
         mode = self.config.get("organization", "hybrid")
         tasks = snap["tasks"]
         agents = snap["agents"]
+
+        def clean_contract(value):
+            if not isinstance(value, str):
+                return value
+            return value.split("\n\nWorkspace tools:", 1)[0]
+
+        tasks_view = []
+        for task in tasks:
+            task = dict(task)
+            task["description"] = clean_contract(task.get("description"))
+            task["acceptance"] = clean_contract(task.get("acceptance"))
+            tasks_view.append(task)
         if mode == "single":
             return f"""You are an autonomous coding agent in a single-agent selforg run. Work in /workspace.
 
@@ -1272,7 +1284,9 @@ PREFLIGHT (required before editing):
 1. Run `{cli} preflight --mode {mode}`. It returns the mode skill and claims a ready task.
 2. Read the returned `skill` text before acting. If no task is returned, run `list`, create
    or choose a ready task, and claim it.
-3. Do not edit or write files until you have a claimed task. Submit it before exiting.
+3. Do not edit or write files until you have a claimed task.
+4. Before exiting, submit every claimed task. If you leave one claimed, the harness will
+   auto-submit the final workspace on your behalf; an unsubmitted task is not a valid finish.
 
 GOAL:
 {goal_text}
@@ -1281,7 +1295,7 @@ ACCEPTANCE:
 {goal['acceptance']}
 
 CURRENT TASKS:
-{json.dumps(tasks, ensure_ascii=False)[:6000]}
+{json.dumps(tasks_view, ensure_ascii=False)[:6000]}
 
 CURRENT AGENTS:
 {json.dumps(agents, ensure_ascii=False)[:3000]}
@@ -1305,7 +1319,7 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
             try:
                 self.store.activate_skill(first, "execute")
                 self.store.create_task(first, key="goal-task", title="Complete the goal",
-                                       description=goal["description"],
+                                       description=goal["description"].split("\n\nWorkspace tools:", 1)[0],
                                        acceptance=goal["acceptance"], kind="execute")
             except Conflict as exc:
                 self.store.log("harness", "native_task_seed_failed", {"error": str(exc)[:1000]})
@@ -1398,10 +1412,30 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
                     tokens["output_tokens"] += int(usage.get("output") or 0)
             if any(tokens.values()):
                 self.store.record_usage(agent, tokens)
+        # Enforce submission at the execution layer: a claimed task that the agent
+        # leaves behind is submitted by the harness before goal delivery.
+        snap = self.store.snapshot()
+        for task in snap["tasks"]:
+            if task["status"] != "claimed" or not task["owner"]:
+                continue
+            try:
+                candidate = self.store.submit(
+                    task["owner"], task["id"], task["lease"],
+                    "Native agent exited; the final workspace is the deliverable. "
+                    f"Task: {task['title']}",
+                    "auto-submitted by harness at agent exit",
+                    ["native session final workspace"])
+                self.store.log("harness", "auto_submit", {"task_id": task["id"],
+                                                          "owner": task["owner"],
+                                                          "candidate_id": candidate.get("id")},
+                               task_id=task["id"])
+            except Conflict as exc:
+                self.store.log("harness", "auto_submit_failed", {"task_id": task["id"],
+                                                                 "error": str(exc)[:1000]})
         snap = self.store.snapshot()
         if snap["goal"]["status"] != "done":
             unfinished = [t for t in snap["tasks"] if t["status"] not in {"done", "cancelled"}]
-            if not unfinished and not timed_out:
+            if not unfinished and (not timed_out or self.config.get("organization") != "single"):
                 try:
                     self.store.submit_goal(first, "All native-agent tasks completed; see the workspace.",
                                            "native agents completed the task board", ["native sessions"])
