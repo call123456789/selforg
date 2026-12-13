@@ -39,6 +39,9 @@ explicit opt-out for the legacy JSON action loop.
 - **hybrid/centralized/decentralized** use `selforg_agent_cli.py` for the task board
   (`list`, `get`, `create`, `claim`, `spawn`, `submit`, `messages`, `goal-submit`) and
   may spawn peers dynamically;
+- **hybrid/centralized/decentralized** grade a workspace snapshot taken after submit;
+  if no submitted snapshot exists, the benchmark scores 0;
+- **single** is exempt from submit and is graded from its live workspace;
 - modes differ only by their skill documents and Store gates, not by a separate runtime;
 - `team` is not an active organization mode; it was removed after v5.
 
