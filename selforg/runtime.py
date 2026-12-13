@@ -1442,6 +1442,16 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
                 except Conflict as exc:
                     self.store.log("harness", "native_goal_submit_failed", {"error": str(exc)[:1000]})
             snap = self.store.snapshot()
+        if self.config.get("organization") != "single" and snap["goal"]["status"] == "done":
+            submitted = self.store.root / "submitted"
+            if submitted.exists():
+                shutil.rmtree(submitted)
+            submitted.mkdir(parents=True)
+            shutil.copytree(self.store.root / "work" / "shared",
+                            submitted / "work" / "shared",
+                            ignore=shutil.ignore_patterns("pi-session-*", ".native-*", "native-*"))
+            (submitted / "READY").write_text("submitted workspace snapshot\n", encoding="utf-8")
+            self.store.log("harness", "submitted_workspace", {"path": str(submitted)})
         if snap["goal"]["status"] == "done":
             self.reason = "completed"
         elif timed_out:
