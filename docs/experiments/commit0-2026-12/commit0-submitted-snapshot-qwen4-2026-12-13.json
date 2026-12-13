@@ -1,0 +1,6 @@
+{"date":"2026-12-13","model":"qwen4/Qwen4-35B-A3B-Q6_K","seconds":1800,"tasks":["flask","sqlparse","trio"],"modes":["single","hybrid"],
+"direct_pi":{"flask":[26,477],"sqlparse":[42,460],"trio":[215,1152]},
+"single":{"flask":[38,477],"sqlparse":[0,460],"trio":[318,1152]},
+"hybrid":{"flask":[87,477],"sqlparse":[119,460],"trio":[330,1152]},
+"submit_audit":{"hybrid":"task done, goal done, candidates=2, submitted/READY, graded_workspace=submitted","single":"no task board, graded workspace"},
+"code":{"harness":"2ea796f/178ced2","bench":"97d505e"}}

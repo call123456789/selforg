@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-11",
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "main 13c6871 (native runtime default)",
+  "seconds_per_run": 1800,
+  "isolation": "bubblewrap; qwen4 Unix socket bridge; hidden reference dirs",
+  "direct_pi_source": "results/commit0-pi-isolated-summary-2026-12-09.json",
+  "runs": [
+    {"task":"flask","mode":"single","direct_score":0.054507,"direct_passed":26,"denominator":477,
+     "v10_score":0.0,"v10_passed":0,"status":"paused","reason":"time_budget_exhausted",
+     "note":"v10 import fails at _default; tests never run"},
+    {"task":"sqlparse","mode":"single","direct_score":0.091304,"direct_passed":42,"denominator":460,
+     "v10_score":0.0,"v10_passed":0,"status":"paused","reason":"time_budget_exhausted",
+     "note":"v10 tests hang; grade timeout 120s"},
+    {"task":"trio","mode":"single","direct_score":0.186632,"direct_passed":215,"denominator":1152,
+     "v10_score":0.186632,"v10_passed":215,"status":"paused","reason":"time_budget_exhausted",
+     "note":"both only cachetools 215/215"},
+    {"task":"duo","mode":"single","direct_score":0.300741,"direct_passed":203,"denominator":675,
+     "v10_score":0.299259,"v10_passed":202,"status":"paused","reason":"time_budget_exhausted",
+     "note":"essentially equal"},
+    {"task":"duo","mode":"centralized","direct_score":0.300741,"direct_passed":203,"denominator":675,
+     "v10_score":0.30963,"v10_passed":209,"status":"paused","reason":"time_budget_exhausted",
+     "packages":{"sqlparse":{"passed":0,"denominator":460},"cachetools":{"passed":209,"denominator":215}},
+     "agents":3,"note":"plan done, execute tasks still ready; gate not met"},
+    {"task":"duo","mode":"decentralized","direct_score":0.300741,"direct_passed":203,"denominator":675,
+     "v10_score":0.524444,"v10_passed":354,"status":"paused","reason":"time_budget_exhausted",
+     "packages":{"sqlparse":{"passed":139,"denominator":460},"cachetools":{"passed":215,"denominator":215}},
+     "agents":1,"note":"solo work; 1.75x direct pi"}
+  ]
+}

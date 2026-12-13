@@ -1,0 +1,4 @@
+{"date":"2026-12-12","harness":"3850a18","model":["qwen4/Qwen4-35B-A3B-Q6_K","agensh/Agents-A1"],"modes":["single","hybrid"],"tasks":["flask","sqlparse","trio"],"seconds":1800,
+"qwen4":{"flask":{"direct":[26,477],"single":[0,477],"hybrid":[28,477]},"sqlparse":{"direct":[42,460],"single":[112,460],"hybrid":[87,460]},"trio":{"direct":[215,1152],"single":[209,1152],"hybrid":[209,1152]}},
+"a1":{"flask":{"direct":[0,477],"single":[0,477],"hybrid":[0,477]},"sqlparse":{"direct":[5,460],"single":[6,460],"hybrid":[5,460]},"trio":{"direct":[153,1152],"single":[153,1152],"hybrid":[153,1152]}},
+"submit_audit":{"hybrid":"task done, goal done, candidates=2, auto_submit=1","single":"no task board"}}

@@ -1,0 +1,84 @@
+{
+  "date": "2026-12-09",
+  "mode": "pi-standalone-native-tools",
+  "provider_key": "agensh (existing working key); sciMAS agensh1/2/3 still 429",
+  "model": "agensh/Agents-A1",
+  "isolation": "bubblewrap",
+  "seconds_per_task": 1800,
+  "runs": [
+    {
+      "name": "pi-a1-flask-20261209-192114",
+      "task": "flask",
+      "model": "agensh/Agents-A1",
+      "score": 0.0,
+      "passed": 0,
+      "denominator": 477,
+      "packages": null,
+      "timed_out": false,
+      "elapsed_seconds": 867.024,
+      "tokens": 2176483,
+      "tool_calls": 74
+    },
+    {
+      "name": "pi-a1-sqlparse-20261209-192114",
+      "task": "sqlparse",
+      "model": "agensh/Agents-A1",
+      "score": 0.01087,
+      "passed": 5,
+      "denominator": 460,
+      "packages": null,
+      "timed_out": false,
+      "elapsed_seconds": 770.501,
+      "tokens": 1228037,
+      "tool_calls": 51
+    },
+    {
+      "name": "pi-a1-duo-20261209-192114",
+      "task": "duo",
+      "model": "agensh/Agents-A1",
+      "score": 0.226667,
+      "passed": 153,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 153,
+          "denominator": 215
+        }
+      },
+      "timed_out": false,
+      "elapsed_seconds": 103.22,
+      "tokens": 129374,
+      "tool_calls": 14
+    },
+    {
+      "name": "pi-a1-trio-20261209-192114",
+      "task": "trio",
+      "model": "agensh/Agents-A1",
+      "score": 0.132812,
+      "passed": 153,
+      "denominator": 1152,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 153,
+          "denominator": 215
+        },
+        "flask": {
+          "passed": 0,
+          "denominator": 477
+        }
+      },
+      "timed_out": false,
+      "elapsed_seconds": 129.485,
+      "tokens": 180458,
+      "tool_calls": 20
+    }
+  ]
+}

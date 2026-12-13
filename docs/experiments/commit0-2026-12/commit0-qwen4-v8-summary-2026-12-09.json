@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-09",
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "/data/angli/selforg-harness-v8",
+  "harness_commit": "e49f3b4a796478a48c1a03bae635ced43fec5d34",
+  "budget": {
+    "seconds": 5400,
+    "decisions": 200,
+    "tokens": 3000000
+  },
+  "runs": [
+    {
+      "name": "qwen4v8-hybrid-duo-r0",
+      "task": "duo",
+      "mode": "hybrid",
+      "score": 0.253333,
+      "passed": 171,
+      "denominator": 675,
+      "decisions": 143,
+      "format_errors": 72,
+      "agents": 2,
+      "tokens": 3022890,
+      "seconds": 1451.877,
+      "harness_status": "paused",
+      "harness_reason": "budget_exhausted"
+    },
+    {
+      "name": "qwen4v8-hybrid-trio-r0",
+      "task": "trio",
+      "mode": "hybrid",
+      "score": 0.144097,
+      "passed": 166,
+      "denominator": 1152,
+      "decisions": 156,
+      "format_errors": 60,
+      "agents": 3,
+      "tokens": 3041217,
+      "seconds": 1669.305,
+      "harness_status": "paused",
+      "harness_reason": "budget_exhausted"
+    },
+    {
+      "name": "qwen4v8-single-duo-r0",
+      "task": "duo",
+      "mode": "single",
+      "score": 0.226667,
+      "passed": 153,
+      "denominator": 675,
+      "decisions": 197,
+      "format_errors": 31,
+      "agents": 1,
+      "tokens": 2809914,
+      "seconds": 1473.876,
+      "harness_status": "completed",
+      "harness_reason": "completed"
+    },
+    {
+      "name": "qwen4v8-single-trio-r0",
+      "task": "trio",
+      "mode": "single",
+      "score": 0.132812,
+      "passed": 153,
+      "denominator": 1152,
+      "decisions": 152,
+      "format_errors": 39,
+      "agents": 1,
+      "tokens": 2097918,
+      "seconds": 1261.522,
+      "harness_status": "completed",
+      "harness_reason": "completed"
+    }
+  ]
+}

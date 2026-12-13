@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-09",
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "/data/angli/selforg-harness-v8",
+  "harness_commit": "e49f3b4a796478a48c1a03bae635ced43fec5d34",
+  "budget": {
+    "seconds": 10800,
+    "decisions": 350,
+    "tokens": 8000000
+  },
+  "runs": [
+    {
+      "name": "qwen4v8h-hybrid-duo-r0",
+      "task": "duo",
+      "mode": "hybrid",
+      "score": 0.237037,
+      "passed": 160,
+      "denominator": 675,
+      "decisions": 344,
+      "format_errors": 185,
+      "agents": 3,
+      "tokens": 8041035,
+      "seconds": 4069.149,
+      "harness_status": "paused",
+      "harness_reason": "budget_exhausted"
+    },
+    {
+      "name": "qwen4v8h-hybrid-trio-r0",
+      "task": "trio",
+      "mode": "hybrid",
+      "score": 0.137153,
+      "passed": 158,
+      "denominator": 1152,
+      "decisions": 349,
+      "format_errors": 170,
+      "agents": 4,
+      "tokens": 6572052,
+      "seconds": 3473.35,
+      "harness_status": "paused",
+      "harness_reason": "budget_exhausted"
+    }
+  ]
+}

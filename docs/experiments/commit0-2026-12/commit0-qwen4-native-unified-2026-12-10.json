@@ -1,0 +1,217 @@
+{
+  "date": "2026-12-10",
+  "task": "duo",
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "runtime": "unified native: one initial agent, one goal task, no assigned roles, skills + Store gate",
+  "direct_pi": {
+    "score": 0.300741,
+    "passed": 203,
+    "denominator": 675
+  },
+  "runs": [
+    {
+      "name": "v10native-single-duo",
+      "mode": "single",
+      "agents": 1,
+      "note": "pre-unification single (same one-agent path)",
+      "score": 0.299259,
+      "passed": 202,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 202,
+          "denominator": 215
+        }
+      },
+      "status": "paused",
+      "reason": "native_finished_incomplete",
+      "elapsed": 1800.896,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 194585,
+          "output_tokens": 145348
+        }
+      },
+      "organization": {
+        "mode": "single",
+        "coordinator_id": null,
+        "min_contributors": 0,
+        "contributors": []
+      }
+    },
+    {
+      "name": "v10u-hybrid-full",
+      "mode": "hybrid",
+      "agents": 2,
+      "note": "unified: one initial agent, dynamic spawn",
+      "score": 0.318519,
+      "passed": 215,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        }
+      },
+      "status": "paused",
+      "reason": "time_budget_exhausted",
+      "elapsed": 1801.09,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 224212,
+          "output_tokens": 56456
+        },
+        "agent-2": {
+          "input_tokens": 222705,
+          "output_tokens": 28785
+        }
+      },
+      "organization": {
+        "mode": "hybrid",
+        "coordinator_id": null,
+        "min_contributors": 0,
+        "contributors": []
+      }
+    },
+    {
+      "name": "v10u-team-full",
+      "mode": "team",
+      "agents": 4,
+      "note": "unified: one initial agent, dynamic spawn; team gate not met",
+      "score": 0.291852,
+      "passed": 197,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 197,
+          "denominator": 215
+        }
+      },
+      "status": "paused",
+      "reason": "time_budget_exhausted",
+      "elapsed": 1801.119,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 415800,
+          "output_tokens": 29081
+        },
+        "agent-2": {
+          "input_tokens": 913648,
+          "output_tokens": 21572
+        },
+        "agent-3": {
+          "input_tokens": 358590,
+          "output_tokens": 11918
+        },
+        "agent-4": {
+          "input_tokens": 534903,
+          "output_tokens": 22853
+        }
+      },
+      "organization": {
+        "mode": "team",
+        "coordinator_id": null,
+        "min_contributors": 3,
+        "contributors": [
+          "agent-4"
+        ]
+      }
+    },
+    {
+      "name": "v10native-hybrid-duo",
+      "mode": "hybrid",
+      "agents": 2,
+      "note": "pre-unification: two initial agents + forced coordinator/plan",
+      "score": 0.776296,
+      "passed": 524,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 309,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        }
+      },
+      "status": "paused",
+      "reason": "native_finished_incomplete",
+      "elapsed": 1801.036,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 83704,
+          "output_tokens": 22607
+        },
+        "agent-2": {
+          "input_tokens": 170768,
+          "output_tokens": 107870
+        }
+      },
+      "organization": {
+        "mode": "hybrid",
+        "coordinator_id": null,
+        "min_contributors": 0,
+        "contributors": [
+          "agent-1"
+        ]
+      }
+    },
+    {
+      "name": "v10native-team-duo2",
+      "mode": "team",
+      "agents": 3,
+      "note": "pre-unification: three initial agents + forced coordinator/plan",
+      "score": 0.318519,
+      "passed": 215,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        }
+      },
+      "status": "paused",
+      "reason": "native_finished_incomplete",
+      "elapsed": 1801.224,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 407860,
+          "output_tokens": 25960
+        },
+        "agent-2": {
+          "input_tokens": 366992,
+          "output_tokens": 38248
+        },
+        "agent-3": {
+          "input_tokens": 438564,
+          "output_tokens": 24517
+        }
+      },
+      "organization": {
+        "mode": "team",
+        "coordinator_id": null,
+        "min_contributors": 3,
+        "contributors": [
+          "agent-1"
+        ]
+      }
+    }
+  ]
+}

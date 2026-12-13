@@ -1,0 +1,4 @@
+{"date":"2026-12-13","model":"qwen4/Qwen4-35B-A3B-Q6_K","task":"sqlparse",
+"gpu":{"qwen4_pid":3285656,"cards":[0,1],"tensor_split":[1,1],"other_users":["DANN training GPU2/5","hxhu Qwen3.5 GPU1/3","ltchen metaworld GPU4/6"]},
+"results":{"single":{"1800":[0,460],"3600":[0,460]},"hybrid":{"1800":[119,460],"3600":[23,460]},"direct_pi":[42,460]},
+"lease_bug":{"first_3600_hybrid":"0 because lease 1800 expired; discarded","fix":"preflight lease = max(1800,max_seconds)","rerun_3600_hybrid":[23,460]}}

@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-11",
+  "harness": "main + preflight (fa82847)",
+  "modes": ["single", "hybrid"],
+  "tasks": ["flask", "sqlparse", "trio"],
+  "seconds_per_run": 1800,
+  "preflight": {
+    "single": "no task board by design",
+    "hybrid": "preflight command reads mode skill + claims a task before work",
+    "audit": "all hybrid runs skill_read>=1 and claims>=1, but candidates=0 (no task submit)"
+  },
+  "qwen4": [
+    {"task":"flask","direct_pi":[26,477,0.054507],"single":[112,477,0.234801],"hybrid":[0,477,0.0]},
+    {"task":"sqlparse","direct_pi":[42,460,0.091304],"single":[0,460,0.0],"hybrid":[112,460,0.243478]},
+    {"task":"trio","direct_pi":[215,1152,0.186632],"single":[215,1152,0.186632],"hybrid":[207,1152,0.179688]}
+  ],
+  "a1": [
+    {"task":"flask","direct_pi":[0,477,0.0],"single":[0,477,0.0],"hybrid":[0,477,0.0]},
+    {"task":"sqlparse","direct_pi":[5,460,0.010870],"single":[3,460,0.006522],"hybrid":[0,460,0.0]},
+    {"task":"trio","direct_pi":[153,1152,0.132812],"single":[197,1152,0.171007],"hybrid":[153,1152,0.132812]}
+  ],
+  "notes": [
+    "scores are passed/denominator, workspace-based; paused does not mean gate passed",
+    "Qwen4 hybrid preflight: 1-2 skills read, 1-2 claims, 0 candidate submissions",
+    "A1 hybrid: 1 skill read, 1 claim, 0 candidate submissions; runs ended native_finished_incomplete",
+    "A1 single is no-task-board; some runs completed and auto-submitted goal at harness level"
+  ]
+}

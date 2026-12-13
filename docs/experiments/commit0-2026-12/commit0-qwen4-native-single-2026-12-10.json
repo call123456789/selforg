@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-10",
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "mode": "selforg single + native pi tools",
+  "harness_commit": "0b0ddb7",
+  "network_isolation": "qwen4 via Unix socket, --unshare-net; external network blocked",
+  "network_refs": 0,
+  "seconds_per_task": 1800,
+  "runs": [
+    {
+      "task": "flask",
+      "native_score": 0.0,
+      "native_passed": 0,
+      "denominator": 477,
+      "packages": null,
+      "status": "paused",
+      "reason": "time_budget_exhausted",
+      "elapsed_seconds": 1800.843,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 67183,
+          "output_tokens": 19841
+        }
+      },
+      "direct_score": 0.054507,
+      "direct_passed": 26,
+      "old_single_score": null
+    },
+    {
+      "task": "sqlparse",
+      "native_score": 0.380435,
+      "native_passed": 175,
+      "denominator": 460,
+      "packages": null,
+      "status": "completed",
+      "reason": "completed",
+      "elapsed_seconds": 1620.818,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 235323,
+          "output_tokens": 93672
+        }
+      },
+      "direct_score": 0.091304,
+      "direct_passed": 42,
+      "old_single_score": 0.0,
+      "old_single_passed": 0,
+      "old_single_decisions": 150,
+      "old_single_elapsed_seconds": 1366.161
+    },
+    {
+      "task": "duo",
+      "native_score": 0.385185,
+      "native_passed": 260,
+      "denominator": 675,
+      "packages": {
+        "sqlparse": {
+          "passed": 45,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        }
+      },
+      "status": "completed",
+      "reason": "completed",
+      "elapsed_seconds": 1073.442,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 298393,
+          "output_tokens": 78436
+        }
+      },
+      "direct_score": 0.300741,
+      "direct_passed": 203,
+      "old_single_score": null
+    },
+    {
+      "task": "trio",
+      "native_score": 0.267361,
+      "native_passed": 308,
+      "denominator": 1152,
+      "packages": {
+        "sqlparse": {
+          "passed": 93,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        },
+        "flask": {
+          "passed": 0,
+          "denominator": 477
+        }
+      },
+      "status": "paused",
+      "reason": "time_budget_exhausted",
+      "elapsed_seconds": 1800.811,
+      "usage": {
+        "agent-1": {
+          "input_tokens": 283992,
+          "output_tokens": 146319
+        }
+      },
+      "direct_score": 0.186632,
+      "direct_passed": 215,
+      "old_single_score": null
+    }
+  ]
+}

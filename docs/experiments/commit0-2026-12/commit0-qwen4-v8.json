@@ -1,0 +1,334 @@
+{
+  "tag": "qwen4v8",
+  "ids": [
+    "duo",
+    "trio"
+  ],
+  "modes": [
+    "single",
+    "hybrid"
+  ],
+  "repeats": 1,
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "/data/angli/selforg-harness-v8",
+  "budget": {
+    "seconds": 5400,
+    "decisions": 200,
+    "tokens": 3000000
+  },
+  "created_at": "2026-12-09T11:38:02",
+  "runs": [
+    {
+      "name": "qwen4v8-hybrid-duo-r0",
+      "status": "ok",
+      "task": "duo",
+      "mode": "hybrid",
+      "elapsed": 1453.0,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.253333,
+        "passed": 171,
+        "denominator": 675,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "duo: sqlparse + cachetools",
+          "denominator": 675,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 171,
+              "denominator": 215
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 1464942,
+            "output_tokens": 15398
+          },
+          "agent-2": {
+            "input_tokens": 1528689,
+            "output_tokens": 13861
+          }
+        },
+        "decisions": 143,
+        "format_errors": null,
+        "agent_count": 2,
+        "elapsed_seconds": 1451.877,
+        "invocation_elapsed_seconds": 1451.877,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "hybrid",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4v8-hybrid-duo-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 1464942,
+          "output_tokens": 15398
+        },
+        "agent-2": {
+          "input_tokens": 1528689,
+          "output_tokens": 13861
+        }
+      },
+      "decisions": 143,
+      "agent_count": 2,
+      "completed_at": "2026-12-09T10:49:07"
+    },
+    {
+      "name": "qwen4v8-hybrid-trio-r0",
+      "status": "ok",
+      "task": "trio",
+      "mode": "hybrid",
+      "elapsed": 1670.9,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.144097,
+        "passed": 166,
+        "denominator": 1152,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "trio: sqlparse + cachetools + flask",
+          "denominator": 1152,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 166,
+              "denominator": 215
+            },
+            "flask": {
+              "passed": 0,
+              "denominator": 477
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 1176534,
+            "output_tokens": 21612
+          },
+          "agent-2": {
+            "input_tokens": 1009970,
+            "output_tokens": 9837
+          },
+          "agent-3": {
+            "input_tokens": 800386,
+            "output_tokens": 22878
+          }
+        },
+        "decisions": 156,
+        "format_errors": 60,
+        "agent_count": 3,
+        "elapsed_seconds": 1669.305,
+        "invocation_elapsed_seconds": 1669.305,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "hybrid",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4v8-hybrid-trio-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 1176534,
+          "output_tokens": 21612
+        },
+        "agent-2": {
+          "input_tokens": 1009970,
+          "output_tokens": 9837
+        },
+        "agent-3": {
+          "input_tokens": 800386,
+          "output_tokens": 22878
+        }
+      },
+      "decisions": 156,
+      "agent_count": 3,
+      "completed_at": "2026-12-09T11:38:02"
+    },
+    {
+      "name": "qwen4v8-single-duo-r0",
+      "status": "ok",
+      "task": "duo",
+      "mode": "single",
+      "elapsed": 1475.4,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.226667,
+        "passed": 153,
+        "denominator": 675,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "duo: sqlparse + cachetools",
+          "denominator": 675,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 153,
+              "denominator": 215
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "completed",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 2790756,
+            "output_tokens": 19158
+          }
+        },
+        "decisions": 197,
+        "format_errors": null,
+        "agent_count": 1,
+        "elapsed_seconds": 1473.876,
+        "invocation_elapsed_seconds": 1473.876,
+        "invocations": 1,
+        "result_file": "/data/angli/selforg-benchmarks-v4/runs/qwen4v8-single-duo-r0/result.md",
+        "reason": "completed",
+        "organization": {
+          "mode": "single",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": [
+            "agent-1"
+          ]
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4v8-single-duo-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 2790756,
+          "output_tokens": 19158
+        }
+      },
+      "decisions": 197,
+      "agent_count": 1,
+      "completed_at": "2026-12-09T10:24:54"
+    },
+    {
+      "name": "qwen4v8-single-trio-r0",
+      "status": "ok",
+      "task": "trio",
+      "mode": "single",
+      "elapsed": 1263.2,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.132812,
+        "passed": 153,
+        "denominator": 1152,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "trio: sqlparse + cachetools + flask",
+          "denominator": 1152,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 153,
+              "denominator": 215
+            },
+            "flask": {
+              "passed": 0,
+              "denominator": 477
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "completed",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 2074205,
+            "output_tokens": 23713
+          }
+        },
+        "decisions": 152,
+        "format_errors": 39,
+        "agent_count": 1,
+        "elapsed_seconds": 1261.522,
+        "invocation_elapsed_seconds": 1261.522,
+        "invocations": 1,
+        "result_file": "/data/angli/selforg-benchmarks-v4/runs/qwen4v8-single-trio-r0/result.md",
+        "reason": "completed",
+        "organization": {
+          "mode": "single",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": [
+            "agent-1"
+          ]
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4v8-single-trio-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 2074205,
+          "output_tokens": 23713
+        }
+      },
+      "decisions": 152,
+      "agent_count": 1,
+      "completed_at": "2026-12-09T11:10:11"
+    }
+  ]
+}

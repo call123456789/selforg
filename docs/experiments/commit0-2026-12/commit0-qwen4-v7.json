@@ -1,0 +1,88 @@
+{
+  "tag": "qwen4v7",
+  "ids": [
+    "flask"
+  ],
+  "modes": [
+    "hybrid"
+  ],
+  "repeats": 1,
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "/data/angli/selforg-harness-v7",
+  "budget": {
+    "seconds": 3600,
+    "decisions": 150,
+    "tokens": 2400000
+  },
+  "created_at": "2026-12-09T02:17:37",
+  "runs": [
+    {
+      "name": "qwen4v7-hybrid-flask-r0",
+      "status": "ok",
+      "task": "flask",
+      "mode": "hybrid",
+      "elapsed": 1195.4,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.0,
+        "passed": 0,
+        "denominator": 477,
+        "diagnostics": {
+          "protocol": "stripped-library-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "commit-0/flask",
+          "denominator": 477,
+          "passed": 0,
+          "score": 0.0,
+          "tail": [
+            "    from . import json as json",
+            "src/flask/json/__init__.py:7: in <module>",
+            "    from .provider import _default",
+            "src/flask/json/provider.py:14: in <module>",
+            "    from werkzeug.json import JSONProvider",
+            "E   ModuleNotFoundError: No module named 'werkzeug.json'"
+          ]
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 1723470,
+            "output_tokens": 26370
+          }
+        },
+        "decisions": 150,
+        "agent_count": 1,
+        "elapsed_seconds": 1194.981,
+        "invocation_elapsed_seconds": 1194.981,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "hybrid",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4v7-hybrid-flask-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 1723470,
+          "output_tokens": 26370
+        }
+      },
+      "decisions": 150,
+      "agent_count": 1,
+      "completed_at": "2026-12-09T02:17:37"
+    }
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "date": "2026-12-09",
+  "mode": "pi-standalone-native-tools",
+  "isolation": "bubblewrap; /data3,/data4,/data1,/data/angli/c0repos and benchmark repo hidden; Flask site-package removed; network model API only",
+  "seconds_per_task": 1800,
+  "models": {
+    "deepseek": "deepseek/deepseek-flash",
+    "qwen4": "qwen4/Qwen4-35B-A3B-Q6_K"
+  },
+  "grader_note": "commit0_adapter score = passed/denominator, capped 1.0; failures are not subtracted. strict = passed/(passed+failed), shown only when a complete suite summary exists.",
+  "runs": [
+    {
+      "task": "flask",
+      "model": "deepseek/deepseek-flash",
+      "score": 1.0,
+      "passed": 481,
+      "denominator": 477,
+      "failed": 1,
+      "skipped": 2,
+      "strict": 0.997925,
+      "timed_out": false,
+      "elapsed_seconds": 1204.7,
+      "tokens": 86058712,
+      "tool_calls": 470,
+      "packages": {
+        "flask": {
+          "passed": 481,
+          "denominator": 477
+        }
+      },
+      "note": "adapter score capped at 1.0; 1 test fails on missing package metadata"
+    },
+    {
+      "task": "flask",
+      "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+      "score": 0.054507,
+      "passed": 26,
+      "denominator": 477,
+      "failed": 126,
+      "skipped": 2,
+      "strict": 0.171053,
+      "timed_out": true,
+      "elapsed_seconds": 1800.0,
+      "tokens": 40338170,
+      "tool_calls": 639,
+      "packages": {
+        "flask": {
+          "passed": 26,
+          "denominator": 477
+        }
+      },
+      "note": "30 min timeout"
+    },
+    {
+      "task": "sqlparse",
+      "model": "deepseek/deepseek-flash",
+      "score": 0.0,
+      "passed": 0,
+      "denominator": 460,
+      "failed": 0,
+      "skipped": 0,
+      "strict": null,
+      "timed_out": null,
+      "elapsed_seconds": 1232.9,
+      "tokens": 102100201,
+      "tool_calls": 756,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        }
+      },
+      "note": "grader timed out after 120s; suite hangs on the generated code"
+    },
+    {
+      "task": "sqlparse",
+      "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+      "score": 0.091304,
+      "passed": 42,
+      "denominator": 460,
+      "failed": 418,
+      "skipped": 0,
+      "strict": 0.091304,
+      "timed_out": true,
+      "elapsed_seconds": 1800.0,
+      "tokens": 51245824,
+      "tool_calls": 743,
+      "packages": {
+        "sqlparse": {
+          "passed": 42,
+          "denominator": 460
+        }
+      },
+      "note": "30 min timeout"
+    },
+    {
+      "task": "duo",
+      "model": "deepseek/deepseek-flash",
+      "score": 0.308148,
+      "passed": 208,
+      "denominator": 675,
+      "failed": 7,
+      "skipped": 0,
+      "strict": 0.967442,
+      "timed_out": null,
+      "elapsed_seconds": 898.0,
+      "tokens": 79625924,
+      "tool_calls": 702,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 208,
+          "denominator": 215
+        }
+      },
+      "note": "cachetools 208/215; sqlparse produced hanging/non-scoring code"
+    },
+    {
+      "task": "duo",
+      "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+      "score": 0.300741,
+      "passed": 203,
+      "denominator": 675,
+      "failed": 12,
+      "skipped": 0,
+      "strict": 0.944186,
+      "timed_out": true,
+      "elapsed_seconds": 1800.0,
+      "tokens": 56466839,
+      "tool_calls": 792,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 203,
+          "denominator": 215
+        }
+      },
+      "note": "cachetools 203/215; sqlparse 0; 30 min timeout"
+    },
+    {
+      "task": "trio",
+      "model": "deepseek/deepseek-flash",
+      "score": 0.9375,
+      "passed": 1080,
+      "denominator": 1152,
+      "failed": 77,
+      "skipped": 2,
+      "strict": 0.933449,
+      "timed_out": false,
+      "elapsed_seconds": 1583.2,
+      "tokens": 45328383,
+      "tool_calls": 311,
+      "packages": {
+        "sqlparse": {
+          "passed": 437,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        },
+        "flask": {
+          "passed": 428,
+          "denominator": 477
+        }
+      },
+      "note": "completed within 26.4 min"
+    },
+    {
+      "task": "trio",
+      "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+      "score": 0.186632,
+      "passed": 215,
+      "denominator": 1152,
+      "failed": 0,
+      "skipped": 0,
+      "strict": null,
+      "timed_out": null,
+      "elapsed_seconds": 312.1,
+      "tokens": 5395343,
+      "tool_calls": 115,
+      "packages": {
+        "sqlparse": {
+          "passed": 0,
+          "denominator": 460
+        },
+        "cachetools": {
+          "passed": 215,
+          "denominator": 215
+        },
+        "flask": {
+          "passed": 0,
+          "denominator": 477
+        }
+      },
+      "note": "only cachetools contributed; sqlparse/flask 0"
+    }
+  ]
+}

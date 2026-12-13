@@ -1,0 +1,67 @@
+{
+  "benchmark": "commit0",
+  "task": "sqlparse",
+  "name": "qwen4-sqlparse-single-150",
+  "mode": "single",
+  "harness_commit": "b2c636a6bb4e7cc8a494fa9d276ed6ab6ac24812",
+  "time_budget_seconds": 3600,
+  "metadata": {
+    "benchmark": "Commit0",
+    "task": "sqlparse",
+    "instance": "commit-0/sqlparse",
+    "denominator": 460,
+    "protocol": "stripped-library-local-bwrap"
+  },
+  "harness": {
+    "status": "paused",
+    "usage": {
+      "agent-1": {
+        "input_tokens": 1849368,
+        "output_tokens": 41224
+      }
+    },
+    "decisions": 150,
+    "agent_count": 1,
+    "elapsed_seconds": 1366.161,
+    "invocation_elapsed_seconds": 1366.161,
+    "invocations": 1,
+    "result_file": null,
+    "reason": "budget_exhausted",
+    "organization": {
+      "mode": "single",
+      "coordinator_id": null,
+      "min_contributors": 0,
+      "contributors": []
+    },
+    "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4-sqlparse-single-150/backend-diagnostics",
+    "backend": {
+      "type": "pi",
+      "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+      "thinking": "off",
+      "action_policy": "compact JSON actions; files under 2500 chars"
+    }
+  },
+  "evaluation": {
+    "status": "completed",
+    "score": 0.0,
+    "passed": 0,
+    "denominator": 460,
+    "diagnostics": {
+      "protocol": "stripped-library-local-bwrap",
+      "official_container_runtime": false,
+      "instance": "commit-0/sqlparse",
+      "denominator": 460,
+      "passed": 0,
+      "score": 0.0,
+      "tail": [
+        "ERROR tests/test_parse.py - TypeError: 'NoneType' object is not callable",
+        "ERROR tests/test_regressions.py - TypeError: 'NoneType' object is not callable",
+        "ERROR tests/test_split.py - TypeError: 'NoneType' object is not callable",
+        "ERROR tests/test_tokenize.py - TypeError: 'NoneType' object is not callable",
+        "ERROR tests/test_utils.py - TypeError: 'NoneType' object is not callable",
+        "9 errors in 0.10s"
+      ]
+    },
+    "error": null
+  }
+}

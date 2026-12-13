@@ -1,0 +1,382 @@
+{
+  "tag": "qwen4cd",
+  "ids": [
+    "duo",
+    "trio"
+  ],
+  "modes": [
+    "centralized",
+    "decentralized"
+  ],
+  "repeats": 1,
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "/data/angli/selforg-harness-v6",
+  "budget": {
+    "seconds": 3000,
+    "decisions": 120,
+    "tokens": 2000000
+  },
+  "created_at": "2026-12-09T03:25:56",
+  "runs": [
+    {
+      "name": "qwen4cd-centralized-duo-r0",
+      "status": "ok",
+      "task": "duo",
+      "mode": "centralized",
+      "elapsed": 831.8,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.256296,
+        "passed": 173,
+        "denominator": 675,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "duo: sqlparse + cachetools",
+          "denominator": 675,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 173,
+              "denominator": 215
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 538668,
+            "output_tokens": 6985
+          },
+          "agent-2": {
+            "input_tokens": 571864,
+            "output_tokens": 5827
+          },
+          "agent-3": {
+            "input_tokens": 324510,
+            "output_tokens": 5217
+          }
+        },
+        "decisions": 120,
+        "agent_count": 3,
+        "elapsed_seconds": 830.869,
+        "invocation_elapsed_seconds": 830.869,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "centralized",
+          "coordinator_id": "agent-1",
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4cd-centralized-duo-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 538668,
+          "output_tokens": 6985
+        },
+        "agent-2": {
+          "input_tokens": 571864,
+          "output_tokens": 5827
+        },
+        "agent-3": {
+          "input_tokens": 324510,
+          "output_tokens": 5217
+        }
+      },
+      "decisions": 120,
+      "agent_count": 3,
+      "completed_at": "2026-12-09T02:49:04"
+    },
+    {
+      "name": "qwen4cd-centralized-trio-r0",
+      "status": "ok",
+      "task": "trio",
+      "mode": "centralized",
+      "elapsed": 833.1,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.147569,
+        "passed": 170,
+        "denominator": 1152,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "trio: sqlparse + cachetools + flask",
+          "denominator": 1152,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 170,
+              "denominator": 215
+            },
+            "flask": {
+              "passed": 0,
+              "denominator": 477
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 198218,
+            "output_tokens": 3193
+          },
+          "agent-2": {
+            "input_tokens": 305121,
+            "output_tokens": 2989
+          },
+          "agent-3": {
+            "input_tokens": 327369,
+            "output_tokens": 4090
+          },
+          "agent-4": {
+            "input_tokens": 292369,
+            "output_tokens": 1901
+          }
+        },
+        "decisions": 120,
+        "agent_count": 4,
+        "elapsed_seconds": 831.542,
+        "invocation_elapsed_seconds": 831.542,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "centralized",
+          "coordinator_id": "agent-1",
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4cd-centralized-trio-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 198218,
+          "output_tokens": 3193
+        },
+        "agent-2": {
+          "input_tokens": 305121,
+          "output_tokens": 2989
+        },
+        "agent-3": {
+          "input_tokens": 327369,
+          "output_tokens": 4090
+        },
+        "agent-4": {
+          "input_tokens": 292369,
+          "output_tokens": 1901
+        }
+      },
+      "decisions": 120,
+      "agent_count": 4,
+      "completed_at": "2026-12-09T03:12:56"
+    },
+    {
+      "name": "qwen4cd-decentralized-duo-r0",
+      "status": "ok",
+      "task": "duo",
+      "mode": "decentralized",
+      "elapsed": 599.1,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.245926,
+        "passed": 166,
+        "denominator": 675,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "duo: sqlparse + cachetools",
+          "denominator": 675,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 166,
+              "denominator": 215
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 485564,
+            "output_tokens": 5745
+          },
+          "agent-2": {
+            "input_tokens": 317139,
+            "output_tokens": 3732
+          },
+          "agent-3": {
+            "input_tokens": 165542,
+            "output_tokens": 4248
+          },
+          "agent-4": {
+            "input_tokens": 175819,
+            "output_tokens": 4218
+          }
+        },
+        "decisions": 120,
+        "agent_count": 4,
+        "elapsed_seconds": 597.97,
+        "invocation_elapsed_seconds": 597.97,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "decentralized",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4cd-decentralized-duo-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 485564,
+          "output_tokens": 5745
+        },
+        "agent-2": {
+          "input_tokens": 317139,
+          "output_tokens": 3732
+        },
+        "agent-3": {
+          "input_tokens": 165542,
+          "output_tokens": 4248
+        },
+        "agent-4": {
+          "input_tokens": 175819,
+          "output_tokens": 4218
+        }
+      },
+      "decisions": 120,
+      "agent_count": 4,
+      "completed_at": "2026-12-09T02:59:03"
+    },
+    {
+      "name": "qwen4cd-decentralized-trio-r0",
+      "status": "ok",
+      "task": "trio",
+      "mode": "decentralized",
+      "elapsed": 779.9,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.146701,
+        "passed": 169,
+        "denominator": 1152,
+        "diagnostics": {
+          "protocol": "stripped-libraries-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "trio: sqlparse + cachetools + flask",
+          "denominator": 1152,
+          "packages": {
+            "sqlparse": {
+              "passed": 0,
+              "denominator": 460
+            },
+            "cachetools": {
+              "passed": 169,
+              "denominator": 215
+            },
+            "flask": {
+              "passed": 0,
+              "denominator": 477
+            }
+          }
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 492175,
+            "output_tokens": 7750
+          },
+          "agent-2": {
+            "input_tokens": 298770,
+            "output_tokens": 4869
+          },
+          "agent-3": {
+            "input_tokens": 507008,
+            "output_tokens": 6190
+          }
+        },
+        "decisions": 120,
+        "agent_count": 3,
+        "elapsed_seconds": 778.384,
+        "invocation_elapsed_seconds": 778.384,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "decentralized",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4cd-decentralized-trio-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 492175,
+          "output_tokens": 7750
+        },
+        "agent-2": {
+          "input_tokens": 298770,
+          "output_tokens": 4869
+        },
+        "agent-3": {
+          "input_tokens": 507008,
+          "output_tokens": 6190
+        }
+      },
+      "decisions": 120,
+      "agent_count": 3,
+      "completed_at": "2026-12-09T03:25:56"
+    }
+  ]
+}

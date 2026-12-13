@@ -1,0 +1,88 @@
+{
+  "tag": "qwen4sp",
+  "ids": [
+    "sqlparse"
+  ],
+  "modes": [
+    "hybrid"
+  ],
+  "repeats": 1,
+  "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+  "harness": "/data/angli/selforg-harness-v6",
+  "budget": {
+    "seconds": 2400,
+    "decisions": 110,
+    "tokens": 1800000
+  },
+  "created_at": "2026-12-09T02:33:50",
+  "runs": [
+    {
+      "name": "qwen4sp-hybrid-sqlparse-r0",
+      "status": "ok",
+      "task": "sqlparse",
+      "mode": "hybrid",
+      "elapsed": 973.8,
+      "evaluation": {
+        "status": "completed",
+        "score": 0.01087,
+        "passed": 5,
+        "denominator": 460,
+        "diagnostics": {
+          "protocol": "stripped-library-local-bwrap",
+          "official_container_runtime": false,
+          "instance": "commit-0/sqlparse",
+          "denominator": 460,
+          "passed": 5,
+          "score": 0.01087,
+          "tail": [
+            "FAILED tests/test_tokenize.py::test_near_like_and_ilike_parsed_appropriately[NOTLIKE]",
+            "FAILED tests/test_tokenize.py::test_near_like_and_ilike_parsed_appropriately[NOTILIKE]",
+            "FAILED tests/test_tokenize.py::test_parse_tzcast[AT TIME ZONE 'UTC'] - Attrib...",
+            "FAILED tests/test_tokenize.py::test_cli_commands - AttributeError: 'FilterSta...",
+            "FAILED tests/test_utils.py::test_remove_quotes[`foo`-foo] - AssertionError: a...",
+            "455 failed, 5 passed, 3 xfailed in 4.14s"
+          ]
+        },
+        "error": null
+      },
+      "harness_summary": {
+        "status": "paused",
+        "usage": {
+          "agent-1": {
+            "input_tokens": 1295138,
+            "output_tokens": 29251
+          }
+        },
+        "decisions": 110,
+        "agent_count": 1,
+        "elapsed_seconds": 969.306,
+        "invocation_elapsed_seconds": 969.306,
+        "invocations": 1,
+        "result_file": null,
+        "reason": "budget_exhausted",
+        "organization": {
+          "mode": "hybrid",
+          "coordinator_id": null,
+          "min_contributors": 0,
+          "contributors": []
+        },
+        "backend_diagnostics": "/data/angli/selforg-benchmarks-v4/runs/qwen4sp-hybrid-sqlparse-r0/backend-diagnostics",
+        "backend": {
+          "type": "pi",
+          "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+          "thinking": "off",
+          "action_policy": "compact JSON actions; files under 2500 chars"
+        }
+      },
+      "usage": {
+        "agent-1": {
+          "input_tokens": 1295138,
+          "output_tokens": 29251
+        }
+      },
+      "decisions": 110,
+      "agent_count": 1,
+      "completed_at": "2026-12-09T02:33:50"
+    }
+  ]
+}

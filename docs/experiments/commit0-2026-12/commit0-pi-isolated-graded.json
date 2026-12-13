@@ -1,0 +1,101 @@
+[
+  {
+    "name": "pi-deepseek-sqlparse-20261209-154501",
+    "task": "sqlparse",
+    "model": "deepseek/deepseek-flash",
+    "evaluation": {
+      "status": "completed",
+      "score": 0.0,
+      "passed": 0,
+      "denominator": 460,
+      "diagnostics": {
+        "protocol": "stripped-library-local-bwrap",
+        "official_container_runtime": false,
+        "instance": "commit-0/sqlparse",
+        "denominator": 460,
+        "timeout": 120,
+        "passed": 0,
+        "score": 0.0,
+        "tail": [
+          "...F........FF...F.F.F"
+        ]
+      },
+      "error": null
+    },
+    "pytest_counts": {
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "name": "pi-deepseek-duo-20261209-154501",
+    "task": "duo",
+    "model": "deepseek/deepseek-flash",
+    "evaluation": {
+      "status": "completed",
+      "score": 0.308148,
+      "passed": 208,
+      "denominator": 675,
+      "diagnostics": {
+        "protocol": "stripped-libraries-local-bwrap",
+        "official_container_runtime": false,
+        "instance": "duo: sqlparse + cachetools",
+        "denominator": 675,
+        "packages": {
+          "sqlparse": {
+            "passed": 0,
+            "denominator": 460
+          },
+          "cachetools": {
+            "passed": 208,
+            "denominator": 215
+          }
+        }
+      },
+      "error": null
+    },
+    "pytest_counts": {
+      "passed": 208,
+      "failed": 7,
+      "skipped": 0
+    }
+  },
+  {
+    "name": "pi-qwen4-trio-20261209-154501",
+    "task": "trio",
+    "model": "qwen4/Qwen4-35B-A3B-Q6_K",
+    "evaluation": {
+      "status": "completed",
+      "score": 0.186632,
+      "passed": 215,
+      "denominator": 1152,
+      "diagnostics": {
+        "protocol": "stripped-libraries-local-bwrap",
+        "official_container_runtime": false,
+        "instance": "trio: sqlparse + cachetools + flask",
+        "denominator": 1152,
+        "packages": {
+          "sqlparse": {
+            "passed": 0,
+            "denominator": 460
+          },
+          "cachetools": {
+            "passed": 215,
+            "denominator": 215
+          },
+          "flask": {
+            "passed": 0,
+            "denominator": 477
+          }
+        }
+      },
+      "error": null
+    },
+    "pytest_counts": {
+      "passed": 215,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+]
