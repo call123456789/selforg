@@ -1258,8 +1258,9 @@ validation files. There is no network. Aim to finish within about
 {max(1, int(self.config.get("max_seconds", 1800)) // 60)} minutes.
 """
         cli = f"python /opt/selforg/selforg_agent_cli.py --root /runstate --agent {agent}"
+        lease_seconds = max(1800, int(self.config.get("max_seconds", 1800)))
         examples = f"""COORDINATION CLI (run it with bash):
-  {cli} preflight --mode {mode}
+  {cli} preflight --mode {mode} --lease-seconds {lease_seconds}
   {cli} list
   {cli} get --task <TASK_ID>
   {cli} claim --task <TASK_ID> --lease-seconds 1800
@@ -1281,7 +1282,7 @@ Do not wait for a coordinator or a role assignment. You may work alone, create t
 bounded peers, or coordinate, depending on what the goal and the Store gates require.
 
 PREFLIGHT (required before editing):
-1. Run `{cli} preflight --mode {mode}`. It returns the mode skill and claims a ready task.
+1. Run `{cli} preflight --mode {mode} --lease-seconds {lease_seconds}`. It returns the mode skill and claims a ready task.
 2. Read the returned `skill` text before acting. If no task is returned, run `list`, create
    or choose a ready task, and claim it.
 3. Do not edit or write files until you have a claimed task.

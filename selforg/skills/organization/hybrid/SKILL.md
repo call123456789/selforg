@@ -56,7 +56,7 @@ python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGEN
 Run:
 
 ```bash
-python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT" preflight --mode hybrid
+python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT" preflight --mode hybrid --lease-seconds 7200
 ```
 
 This returns the skill text and claims a ready task. Read the returned skill before acting.

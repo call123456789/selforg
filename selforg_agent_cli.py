@@ -54,7 +54,7 @@ def main(argv=None):
 
     p = sub.add_parser("preflight")
     p.add_argument("--mode", default="hybrid")
-    p.add_argument("--lease-seconds", type=int, default=1800)
+    p.add_argument("--lease-seconds", type=int, default=7200)
 
     p = sub.add_parser("spawn")
     p.add_argument("--key", required=True)
@@ -65,7 +65,7 @@ def main(argv=None):
 
     p = sub.add_parser("claim")
     p.add_argument("--task", required=True)
-    p.add_argument("--lease-seconds", type=int, default=1800)
+    p.add_argument("--lease-seconds", type=int, default=7200)
 
     p = sub.add_parser("release")
     p.add_argument("--task", required=True)
