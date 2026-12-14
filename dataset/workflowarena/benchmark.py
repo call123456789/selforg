@@ -29,14 +29,18 @@ DEFAULT_CONFIG = catalog.PACKAGE / "benchmark.toml"
 
 GOAL = (
     "Read input/TASK.md and complete the task it describes. "
-    "The container path /workspace is mounted at work/ in this run: put every deliverable under "
-    "work/submission/ and keep any required state (for example a state.db) under work/. "
+    "For run_command and run_python, the task workspace is the current working directory: "
+    "use relative shell paths such as state.db, policies/ and submission/ there. "
+    "For harness file tools, input/TASK.md is the public task text and work/ names the same "
+    "current shared workspace; use work/submission/... or work/state.db for those tools. "
+    "Deliverables and required state must end up in the actual task workspace. "
     "Follow the configured organization mode and the acceptance conditions in input/TASK.md. "
     "Do not look for hidden graders, reference answers or files outside this run."
 )
 ACCEPTANCE = (
-    "work/submission/ contains every deliverable named in input/TASK.md, with the exact file names "
-    "and column/key structure it requires, and the workspace state the task asks for is present under work/."
+    "The task workspace contains every deliverable named in input/TASK.md under submission/, "
+    "with the exact file names and column/key structure required, and contains the requested state "
+    "such as state.db. Harness file-tool paths use work/ as the prefix for this same workspace."
 )
 
 
