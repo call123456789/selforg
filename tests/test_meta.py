@@ -58,11 +58,46 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
                                                                        capabilities=frozenset({"mcp"})))
         summary = await runner.run()
         self.assertEqual(summary["reason"], "completed")
+        self.assertEqual(summary["status"], "completed")
         self.assertEqual(summary["agents_started"], 1)
         self.assertEqual((self.base / "single" / "work" / "shared" / "answer.txt").read_text(), "42")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].mcp_servers, {})
         self.assertIn("Single native agent", calls[0].prompt)
+
+    async def test_single_crash_is_not_labeled_completed_and_logs_stderr(self):
+        async def script(h, spec, on_event):
+            return SubAgentResult(status="error", exit_code=1, final_text="", stderr_tail="Traceback: fatal socket error")
+
+        backend = InMemoryStateBackend()
+        run_dir = self.base / "single-crash"
+        runner = MetaRunner(run_dir, backend, {
+            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5,
+        }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
+        summary = await runner.run()
+        self.assertEqual(summary["reason"], "subharness_error")
+        self.assertEqual(summary["status"], "paused")
+        self.assertEqual(summary["agent_results"]["agent-1"]["exit_code"], 1)
+
+    async def test_subharness_exit_event_records_stderr_on_sqlite(self):
+        async def script(h, spec, on_event):
+            return SubAgentResult(status="error", exit_code=1, stderr_tail="boom stderr detail")
+
+        from selforg.state_port import SQLiteStateBackend
+        run_dir = self.base / "sqlite-crash"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        store_backend = SQLiteStateBackend(run_dir)
+        runner = MetaRunner(run_dir, store_backend, {
+            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5,
+        }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
+        summary = await runner.run()
+        self.assertEqual(summary["reason"], "subharness_error")
+        with store_backend.store.tx() as c:
+            rows = c.execute("SELECT data FROM events WHERE kind='subharness_exit'").fetchall()
+        import json as _json
+        data = _json.loads(rows[-1]["data"])
+        self.assertEqual(data["exit_code"], 1)
+        self.assertIn("boom stderr detail", data["stderr_tail"])
 
     async def test_hybrid_spawn_and_goal_delivery_on_both_ports(self):
         for label, backend in [("sqlite", SQLiteStateBackend(self.base / "s-run")),

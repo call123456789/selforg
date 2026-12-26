@@ -17,7 +17,7 @@ from typing import Any, Callable
 from .coord import Board, read_organization_skill
 from .state_port import StateBackend
 from .store import Conflict
-from .subharness import SubAgentEvent, SubAgentSpec, SubHarness, create_subharness
+from .subharness import SubAgentEvent, SubAgentResult, SubAgentSpec, SubHarness, create_subharness
 
 HARNESS_ROOT = str(Path(__file__).resolve().parent.parent)
 SKILLS_DIR = Path(__file__).resolve().parent / "skills"
@@ -61,6 +61,7 @@ class MetaRunner:
         self.last_cost_by_agent: dict[str, float] = {}
         self.started: set[str] = set()
         self.results: dict[str, Any] = {}
+        self.agent_outcomes: dict[str, dict[str, Any]] = {}
         self.tasks: dict[str, asyncio.Task] = {}
 
     def prepare(self) -> None:
@@ -224,13 +225,22 @@ class MetaRunner:
             try:
                 result = await harness.run(spec, on_event=lambda ev: self._handle_event(agent_id, ev))
                 self.results[agent_id] = result
+                self.agent_outcomes[agent_id] = {"status": result.status, "exit_code": result.exit_code,
+                                                "error": (result.error or "")[:300]}
+                self.backend.log(agent_id, "subharness_exit", {
+                    "status": result.status, "exit_code": result.exit_code,
+                    "error": (result.error or "")[:500],
+                    "stderr_tail": (result.stderr_tail or "")[-1500:],
+                })
                 self.backend.agent_state(agent_id, "done" if result.status == "completed" else "error",
                                          None if result.status == "completed" else (result.error or result.status))
             except asyncio.CancelledError:
+                self.agent_outcomes[agent_id] = {"status": "cancelled"}
                 self.backend.agent_state(agent_id, "cancelled")
                 raise
             except Exception as exc:
                 self.results[agent_id] = exc
+                self.agent_outcomes[agent_id] = {"status": "exception", "error": str(exc)[:300]}
                 self.backend.agent_state(agent_id, "error", str(exc)[:500])
                 self.backend.log(agent_id, "subharness_exception", {"error": str(exc)[:500]})
 
@@ -276,7 +286,10 @@ class MetaRunner:
             pending = [t for t in self.tasks.values() if not t.done()]
             if not pending:
                 if self.mode == "single":
-                    self.reason = "completed"
+                    clean = bool(self.agent_outcomes) and all(
+                        o.get("status") == "completed" for o in self.agent_outcomes.values()
+                    )
+                    self.reason = "completed" if clean else "subharness_error"
                 else:
                     self.reason = "native_finished_incomplete"
                 break
@@ -295,6 +308,8 @@ class MetaRunner:
             self.backend.set_status("completed")
             if self.mode != "single":
                 self._snapshot_submitted()
+        elif self.mode == "single" and self.reason == "completed":
+            self.backend.set_status("completed")
         else:
             self.backend.set_status("paused")
         self.backend.log("harness", "runner_stopped", {"reason": self.reason, "meta": True})
@@ -310,5 +325,6 @@ class MetaRunner:
             "usage": totals,
             "cost_usd": round(self.cost_usd, 6) if self.cost_usd is not None else None,
             "agents_started": len(self.started),
+            "agent_results": self.agent_outcomes,
             "run_dir": str(self.run_dir),
         }
