@@ -87,6 +87,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         run_dir = self.base / "sqlite-crash"
         run_dir.mkdir(parents=True, exist_ok=True)
         store_backend = SQLiteStateBackend(run_dir)
+        store_backend.initialize("g", "a", max_agents=1, organization="single")
         runner = MetaRunner(run_dir, store_backend, {
             "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5,
         }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
