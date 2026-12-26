@@ -80,6 +80,16 @@ class Board:
         self.backend.activate_skill(self.agent, skill)
         return {"ok": True, "skill": skill}
 
+    def read_skill(self, skill):
+        if skill not in {"plan", "coordinate", "supervise", "execute"}:
+            raise Conflict(f"Unknown task skill {skill!r}; expected plan, coordinate, supervise, or execute")
+        path = Path(__file__).resolve().parent / "skills" / skill / "SKILL.md"
+        if not path.is_file():
+            raise Conflict(f"Task skill file missing for {skill!r}")
+        text = path.read_text(encoding="utf-8")
+        self.backend.activate_skill(self.agent, skill)
+        return {"skill": skill, "text": text}
+
     def create_task(self, key, title, description, acceptance, kind="execute"):
         self.backend.activate_skill(self.agent, kind)
         return self.backend.create_task(self.agent, key=key, title=title,
