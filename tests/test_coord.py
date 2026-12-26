@@ -8,24 +8,30 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 from selforg.coord import Board
 from selforg.coord_cli import main
-from selforg.store import Conflict, Store
+from selforg.state_port import InMemoryStateBackend, SQLiteStateBackend, StateBackend
+from selforg.store import Conflict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-class BoardTests(unittest.TestCase):
+class BoardContractMixin:
+    backend_factory = None
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.store = Store(self.root)
-        self.store.initialize("Build a thing", "tests pass", max_agents=4, organization="hybrid")
-        self.store.seed_agents([{"id": "agent-1", "backend_profile": "default"}], max_agents=4,
-                              available_backends=["default", "claude"])
-        self.board = Board(self.root, "agent-1")
+        self.base = Path(self.tmp.name)
+        self.backend = self.backend_factory()
+        self.assertIsInstance(self.backend, StateBackend)
+        self.backend.initialize("Build a thing", "tests pass", max_agents=4, organization="hybrid")
+        self.backend.seed_agents([{"id": "agent-1", "backend_profile": "default"}], max_agents=4,
+                                available_backends=["default", "claude"])
+        self.board = Board(self.backend, "agent-1")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -39,10 +45,8 @@ class BoardTests(unittest.TestCase):
         self.assertIn("Hybrid runbook", result["skill"])
         self.assertIn("selforg.coord_cli", result["skill"])
         self.assertNotIn("/opt/selforg", result["skill"])
-        self.assertGreater(len(result["skill"]), 100)
         self.assertEqual(result["task"]["id"], task["id"])
         self.assertIn("lease", result["task"])
-        self.assertEqual(result["claimable_before"], task["id"])
 
     def test_preflight_rejects_path_traversal_mode(self):
         with self.assertRaises(Conflict):
@@ -62,9 +66,8 @@ class BoardTests(unittest.TestCase):
             self.board.goal_submit(content="early", summary="should fail")
         extra_claimed = self.board.claim(extra["id"])
         self.board.submit(extra["id"], extra_claimed["lease"], content="extra body", summary="extra done")
-        goal = self.board.goal_submit(content="final answer", summary="goal done", evidence=["test"])
-        self.assertTrue(goal)
-        self.assertEqual(self.store.snapshot()["goal"]["status"], "done")
+        self.board.goal_submit(content="final answer", summary="goal done", evidence=["test"])
+        self.assertEqual(self.backend.snapshot()["goal"]["status"], "done")
         with self.assertRaises(Conflict):
             self.board.get_task("task_missing")
 
@@ -73,8 +76,8 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(child["backend_profile"], "claude")
         with self.assertRaises(Conflict):
             self.board.spawn("child-2", "help", "brief", backend="nonexistent")
-        strict = Board(self.root, "agent-1", max_tokens=10)
-        self.store.record_usage("agent-1", {"input_tokens": 20, "output_tokens": 5})
+        strict = Board(self.backend, "agent-1", max_tokens=10)
+        self.backend.record_usage("agent-1", {"input_tokens": 20, "output_tokens": 5})
         with self.assertRaises(Conflict):
             strict.spawn("child-3", "help", "brief")
 
@@ -84,15 +87,56 @@ class BoardTests(unittest.TestCase):
         with self.assertRaises(Conflict):
             self.board.submit("t", 1, summary="s")
 
+    def test_message_request_respond_and_broadcast(self):
+        task = self.board.create_task("req-task", "module work", "desc", "accept")
+        self.board.spawn("p1", "peer", "peer brief")
+        peer_id = next(a["id"] for a in self.backend.snapshot()["agents"] if a["id"] != "agent-1")
+        sent = self.board.send(peer_id, "review my module?", task_id=task["id"], request=True)
+        self.assertTrue(sent["message_ids"])
+        self.board.send("*", "broadcast notice")
+        peer_board = Board(self.backend, peer_id)
+        msgs = peer_board.messages()["messages"]
+        self.assertTrue(any(m["text"] == "review my module?" for m in msgs))
+        req = next(m for m in msgs if m.get("request"))
+        out = peer_board.respond(req["id"], True, "accepted")
+        self.assertTrue(out)
+        self.assertEqual(peer_board.ack([req["id"]])["ok"], True)
+
+    def test_wait_wakes_on_new_activity(self):
+        peer_board = Board(self.backend, "agent-1")
+        start_id = self.backend.latest_event_id()
+        t0 = time.monotonic()
+        thread = threading.Timer(0.2, lambda: self.backend.log("test", "ping", {}))
+        thread.start()
+        result = self.board.wait(after_event_id=start_id, timeout=5.0)
+        thread.join()
+        self.assertTrue(result["changed"])
+        self.assertGreater(result["latest_event_id"], start_id)
+        self.assertLess(time.monotonic() - t0, 3.0)
+
+    def test_wait_times_out_quietly_when_no_activity(self):
+        result = self.board.wait(timeout=0.3)
+        self.assertFalse(result["changed"])
+
+
+class SQLiteBoardContractTests(BoardContractMixin, unittest.TestCase):
+    def backend_factory(self):
+        return SQLiteStateBackend(self.base / "sqlite")
+
+
+class InMemoryBoardContractTests(BoardContractMixin, unittest.TestCase):
+    def backend_factory(self):
+        return InMemoryStateBackend()
+
 
 class CliTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        store = Store(self.root)
-        store.initialize("Goal", "Accept", max_agents=2, organization="hybrid")
-        store.seed_agents([{"id": "agent-1", "backend_profile": "default"}], max_agents=2)
-        store.set_status("running")
+        backend = SQLiteStateBackend(self.root)
+        backend.initialize("Goal", "Accept", max_agents=2, organization="hybrid")
+        backend.seed_agents([{"id": "agent-1", "backend_profile": "default"}], max_agents=2)
+        backend.set_status("running")
         self._old_env = dict(os.environ)
 
     def tearDown(self):

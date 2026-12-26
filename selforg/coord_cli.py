@@ -91,6 +91,19 @@ def build_parser():
     p = sub.add_parser("send")
     p.add_argument("--to", required=True)
     p.add_argument("--text", required=True)
+    p.add_argument("--task", default=None)
+    p.add_argument("--request", action="store_true")
+
+    p = sub.add_parser("respond")
+    p.add_argument("--id", type=int, required=True)
+    choice = p.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--accept", action="store_true")
+    choice.add_argument("--decline", action="store_true")
+    p.add_argument("--text", required=True)
+
+    p = sub.add_parser("wait")
+    p.add_argument("--after-id", type=int, default=None)
+    p.add_argument("--timeout-sec", type=float, default=20.0)
 
     p = sub.add_parser("ack")
     p.add_argument("--id", type=int, action="append", required=True)
@@ -122,7 +135,11 @@ def run_command(board: Board, args) -> dict:
     if cmd == "goal-submit":
         return board.goal_submit(args.content, args.content_file, args.summary, args.evidence or None)
     if cmd == "send":
-        return board.send(args.to, args.text)
+        return board.send(args.to, args.text, task_id=args.task, request=args.request)
+    if cmd == "respond":
+        return board.respond(args.id, args.accept, args.text)
+    if cmd == "wait":
+        return board.wait(after_event_id=args.after_id, timeout=args.timeout_sec)
     if cmd == "messages":
         return board.messages()
     if cmd == "ack":

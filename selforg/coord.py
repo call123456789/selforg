@@ -10,7 +10,8 @@ import os
 from pathlib import Path
 
 from .organization import MODES
-from .store import Conflict, Store
+from .state_port import SQLiteStateBackend, StateBackend
+from .store import Conflict
 
 
 def read_organization_skill(mode: str) -> tuple[str, str]:
@@ -24,9 +25,11 @@ def read_organization_skill(mode: str) -> tuple[str, str]:
 
 
 class Board:
-    def __init__(self, root: Path | str, agent_id: str, *,
+    def __init__(self, backend: StateBackend | Path | str, agent_id: str, *,
                  max_decisions: int | None = None, max_tokens: int | None = None):
-        self.store = Store(Path(root))
+        self.backend: StateBackend = (
+            SQLiteStateBackend(Path(backend)) if isinstance(backend, (str, os.PathLike)) else backend
+        )
         self.agent = agent_id
         self.max_decisions = max_decisions if max_decisions is not None else int(os.environ.get("SELFORG_MAX_DECISIONS", "200"))
         self.max_tokens = max_tokens if max_tokens is not None else int(os.environ.get("SELFORG_MAX_TOKENS", "0"))
@@ -43,73 +46,84 @@ class Board:
         raise Conflict("provide content or content_file")
 
     def preflight(self, mode=None, lease_seconds=7200):
-        snap = self.store.snapshot(self.agent)
+        snap = self.backend.snapshot(self.agent)
         mode = mode or snap.get("organization", {}).get("mode") or "hybrid"
         skill_path, skill_text = read_organization_skill(mode)
-        self.store.log(self.agent, "skill_read", {"mode": mode, "path": skill_path, "chars": len(skill_text)})
+        self.backend.log(self.agent, "skill_read", {"mode": mode, "path": skill_path, "chars": len(skill_text)})
         task = next((t for t in snap["tasks"] if t.get("claimable")), None)
         claimed = None
         if task:
-            self.store.activate_skill(self.agent, task["kind"])
-            claimed = self.store.claim(self.agent, task["id"], lease_seconds=lease_seconds)
+            self.backend.activate_skill(self.agent, task["kind"])
+            claimed = self.backend.claim(self.agent, task["id"], lease_seconds=lease_seconds)
         return {"skill_path": skill_path, "mode": mode, "skill": skill_text[:16000],
                 "task": claimed, "claimable_before": task["id"] if task else None}
 
     def status(self):
-        snap = self.store.snapshot(self.agent)
+        snap = self.backend.snapshot(self.agent)
         return {"status": snap["status"], "goal": snap["goal"], "tasks": snap["tasks"],
                 "mine": snap["mine"], "messages": snap["messages"]}
 
     def list_tasks(self, all_tasks=False):
-        snap = self.store.snapshot(self.agent)
+        snap = self.backend.snapshot(self.agent)
         tasks = snap["tasks"] if all_tasks else [t for t in snap["tasks"] if t["status"] not in {"done", "cancelled"}]
         return {"goal": snap["goal"], "tasks": tasks, "mine": snap["mine"],
                 "agents": snap["agents"], "capacity": snap["capacity"]}
 
     def get_task(self, task_id):
-        snap = self.store.snapshot(self.agent)
+        snap = self.backend.snapshot(self.agent)
         task = next((t for t in snap["tasks"] if t["id"] == task_id), None)
         if task is None:
             raise Conflict(f"task not found: {task_id!r}; use list to inspect current task IDs")
         return task
 
     def activate_skill(self, skill):
-        self.store.activate_skill(self.agent, skill)
+        self.backend.activate_skill(self.agent, skill)
         return {"ok": True, "skill": skill}
 
     def create_task(self, key, title, description, acceptance, kind="execute"):
-        self.store.activate_skill(self.agent, kind)
-        return self.store.create_task(self.agent, key=key, title=title,
+        self.backend.activate_skill(self.agent, kind)
+        return self.backend.create_task(self.agent, key=key, title=title,
                                       description=description, acceptance=acceptance, kind=kind)
 
     def spawn(self, key, reason, brief, task_id=None, backend=None):
-        available = self.store.snapshot(self.agent).get("capacity", {}).get("available_backends", ["default"])
-        return self.store.spawn(self.agent, key=key, reason=reason, brief=brief, task_id=task_id,
+        available = self.backend.snapshot(self.agent).get("capacity", {}).get("available_backends", ["default"])
+        return self.backend.spawn(self.agent, key=key, reason=reason, brief=brief, task_id=task_id,
                                 backend=backend, allowed_backends=available,
                                 max_decisions=self.max_decisions, max_tokens=self.max_tokens)
 
     def claim(self, task_id, lease_seconds=7200):
         task = self.get_task(task_id)
-        self.store.activate_skill(self.agent, task["kind"])
-        return self.store.claim(self.agent, task_id, lease_seconds=lease_seconds)
+        self.backend.activate_skill(self.agent, task["kind"])
+        return self.backend.claim(self.agent, task_id, lease_seconds=lease_seconds)
 
     def release(self, task_id, lease, reason="released"):
-        return self.store.release(self.agent, task_id, lease, reason)
+        return self.backend.release(self.agent, task_id, lease, reason)
 
     def submit(self, task_id, lease, content=None, content_file=None, summary="", evidence=None):
         text = self._content(content, content_file)
-        return self.store.submit(self.agent, task_id, lease, text, summary, evidence or None)
+        return self.backend.submit(self.agent, task_id, lease, text, summary, evidence or None)
 
     def goal_submit(self, content=None, content_file=None, summary="", evidence=None):
         text = self._content(content, content_file)
-        return self.store.submit_goal(self.agent, text, summary, evidence or None)
+        return self.backend.submit_goal(self.agent, text, summary, evidence or None)
 
-    def send(self, to, text):
-        return self.store.send(self.agent, to, text)
+    def send(self, to, text, task_id=None, request=False):
+        return self.backend.send(self.agent, to, text, task_id=task_id, request=request)
+
+    def respond(self, message_id, accept, text):
+        return self.backend.respond(self.agent, message_id, accept, text)
+
+    def wait(self, after_event_id=None, timeout=20.0):
+        timeout = max(0.0, min(float(timeout), 60.0))
+        if after_event_id is None:
+            after_event_id = self.backend.latest_event_id()
+        latest = self.backend.wait_for_activity(int(after_event_id), timeout)
+        return {"after_event_id": int(after_event_id), "latest_event_id": latest,
+                "changed": latest > int(after_event_id)}
 
     def messages(self):
-        return {"messages": self.store.snapshot(self.agent)["messages"]}
+        return {"messages": self.backend.snapshot(self.agent)["messages"]}
 
     def ack(self, ids):
-        self.store.ack(self.agent, ids)
+        self.backend.ack(self.agent, ids)
         return {"ok": True}
