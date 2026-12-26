@@ -49,7 +49,7 @@ class MetaRuntimeIntegrationTests(unittest.TestCase):
         return load_config(path)
 
     def test_config_validation(self):
-        cfg = self.load_toml('[run]\nnative_runtime = true\nsubharness = "claude"\n[backend]\ntype = "codex"\n')
+        cfg = self.load_toml('[run]\nsubharness = "claude"\n[backend]\ntype = "codex"\n')
         self.assertEqual(cfg["subharness"], "claude")
         with self.assertRaises(Conflict):
             self.load_toml('[run]\nsubharness = "bogus"\n')

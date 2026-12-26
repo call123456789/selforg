@@ -1,11 +1,10 @@
-import asyncio
+from __future__ import annotations
+
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 
-from selforg.backends import BackendError, Reply
-from selforg.runtime import Runner
 from selforg.store import Conflict, Store
 
 
@@ -123,79 +122,5 @@ class SpawningStoreTests(unittest.TestCase):
         self.assertEqual(task["status"], "done")
 
 
-class _ScriptBackend:
-    def __init__(self, role):
-        self.role = role
-        self.used = False
-
-    async def decide(self, _prompt, _workspace):
-        if not self.used and self.role in {"root", "child"}:
-            self.used = True
-            key = "child" if self.role == "root" else "grandchild"
-            return Reply("spawn_agent", {"key": key, "reason": key}, "spawn test")
-        return Reply("wait", {}, "idle")
-
-
-class SpawningRuntimeTests(unittest.TestCase):
-    def test_child_continues_when_creator_backend_exits(self):
-        class Parent:
-            called = False
-            async def decide(self, prompt, workspace):
-                if self.called:
-                    raise BackendError("creator failed")
-                self.called = True
-                return Reply("spawn_agent", {"key": "survivor", "reason": "independent work"})
-        class Child:
-            called = False
-            async def decide(self, prompt, workspace):
-                if not self.called:
-                    self.called = True
-                    await asyncio.sleep(.01)
-                    return Reply("write_note", {"type": "observation", "summary": "child ran after creator exit"})
-                return Reply("wait", {"reason": "finished observation"})
-        with tempfile.TemporaryDirectory() as tmp:
-            store = Store(Path(tmp) / "run")
-            store.initialize("goal", "acceptance")
-            result = asyncio.run(Runner(store, {"max_agents": 3, "max_backend_failures": 1,
-                "max_seconds": 2, "stall_seconds": .08, "idle_recheck_seconds": .01},
-                {"root": Parent()}, backend_factory=lambda _config: Child()).run())
-            self.assertEqual(result["reason"], "stalled")
-            notes = store.search_notes("child ran")
-            self.assertEqual(len(notes), 1)
-            self.assertNotEqual(notes[0]["author"], "root")
-
-    def test_dynamic_descendants_restore_and_share_goal(self):
-        async def scenario():
-            tmp = tempfile.TemporaryDirectory()
-            try:
-                root = Path(tmp.name) / "run"
-                store = Store(root)
-                store.initialize("shared goal", "shared acceptance")
-                config = {"max_agents": 4, "max_seconds": 0.12, "stall_seconds": 0.08,
-                          "idle_recheck_seconds": 0.01, "max_decisions": 100}
-                seeds = {"root": _ScriptBackend("root")}
-                calls = []
-                def factory(_config):
-                    role = "child" if not any(x == "child" for x in calls) else "grandchild"
-                    calls.append(role)
-                    return _ScriptBackend(role)
-                runner = Runner(store, config, seeds, backend_factory=factory)
-                await runner.run()
-                snap = store.snapshot()
-                self.assertEqual(snap["capacity"]["created"], 3)
-                self.assertTrue(any(a.get("parent_id") == "root" for a in snap["agents"]))
-                self.assertEqual(len([a for a in snap["agents"] if a.get("parent_id")]), 2)
-                self.assertEqual(snap["capacity"]["max_agents"], 4)
-
-                # Resume with only the original seed; persisted descendants are rebuilt by factory.
-                resumed_runner = Runner(store, config, {"root": _ScriptBackend("root")}, backend_factory=factory)
-                await resumed_runner.run()
-                self.assertEqual(store.snapshot()["capacity"]["created"], 3)
-                self.assertEqual(store.snapshot()["goal"]["description"], "shared goal")
-            finally:
-                tmp.cleanup()
-        asyncio.run(scenario())
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

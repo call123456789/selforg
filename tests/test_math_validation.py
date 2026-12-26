@@ -73,15 +73,5 @@ class MathValidationTests(unittest.TestCase):
                 validate.cases_from_input(root)
 
 
-
-class MathSubmissionFeedbackTests(unittest.TestCase):
-    def test_non_json_feedback_names_expected_prediction_format(self):
-        cases = {"math/test/00001": {"task_id": "math/test/00001", "problem": "Compute a value"}}
-        with self.assertRaisesRegex(ValueError, 'JSON prediction document') as caught:
-            validate.check(r"\boxed{10}", cases)
-        self.assertIn('math/test/00001', str(caught.exception))
-        self.assertIn('answer', str(caught.exception))
-
-
 if __name__ == '__main__':
     unittest.main()

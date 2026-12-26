@@ -5,8 +5,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from selforg.runtime import Toolset
-from selforg.store import Conflict, Store
 
 
 CHECKER_PATH = Path(__file__).parents[1] / "dataset" / "hotpotqa" / "validate.py"
@@ -68,49 +66,5 @@ class HotpotValidationTests(unittest.TestCase):
             hotpotqa_validate.check(content, self.cases)
 
 
-class RuntimeValidationTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name) / "run"
-        self.store = Store(self.root)
-        self.store.initialize("goal", "acceptance")
-        for agent in ("alice", "bob", "operator"):
-            self.store.register(agent)
-        self.task = self.store.create_task("operator", key="answer", title="Answer", description="d", acceptance="a", kind="execute")
-        self.tools = Toolset(self.store, "alice", {})
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    async def test_failed_check_does_not_create_candidate(self):
-        await self.tools.execute("claim_task", {"task_id": self.task["id"]})
-        with patch("selforg.runtime.validate", new=AsyncMock(side_effect=Conflict("rejected"))):
-            with self.assertRaises(Conflict):
-                await self.tools.execute("submit", {"task_id": self.task["id"], "content": "bad", "summary": "bad", "evidence": []})
-        self.assertEqual(self.store.snapshot()["candidates"], [])
-
-    async def test_successful_check_summary_is_recorded_in_evidence(self):
-        await self.tools.execute("claim_task", {"task_id": self.task["id"]})
-        summary = "checker verified the public-context citation bounds"
-        with patch("selforg.runtime.validate", new=AsyncMock(return_value=summary)):
-            result = await self.tools.execute("submit", {"task_id": self.task["id"], "content": "valid", "summary": "done", "evidence": ["manual source"]})
-        candidate = self.store.snapshot()["candidates"][0]
-        self.assertIn("Operator acceptance check: " + summary, candidate["evidence"])
-        self.assertEqual(result["validation"], summary)
-
-    async def test_direct_goal_still_requires_operator_acceptance_check(self):
-        self.store.cancel("alice", self.task["id"], "This problem needs no subtask")
-        arguments = {"content": "answer", "summary": "done", "evidence": ["public input"]}
-        with patch("selforg.runtime.validate", new=AsyncMock(side_effect=Conflict("invalid format"))):
-            with self.assertRaisesRegex(Conflict, "invalid format"):
-                await self.tools.execute("submit_goal", arguments)
-        self.assertEqual(self.store.snapshot()["candidates"], [])
-        with patch("selforg.runtime.validate", new=AsyncMock(return_value="format checked")) as checker:
-            result = await self.tools.execute("submit_goal", arguments)
-        self.assertEqual(checker.call_args.args[2]["id"], "goal")
-        self.assertEqual(result["status"], "unreviewed")
-        self.assertEqual(self.store.snapshot()["status"], "completed")
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

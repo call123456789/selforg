@@ -69,7 +69,8 @@ class MetaRunner:
                                     max_agents=self.max_agents, organization=self.mode)
         max_agents = 1 if self.mode == "single" else self.max_agents
         if not snap.get("agents"):
-            seeds = [{"id": "agent-1", "backend_profile": "default"}]
+            workers = 1 if self.mode in {"single", "centralized"} else max(1, int(self.config.get("workers", 1)))
+            seeds = [{"id": f"agent-{i + 1}", "backend_profile": "default"} for i in range(workers)]
             self.backend.seed_agents(seeds, max_agents=max_agents,
                                      available_backends=[self.kind], organization=self.mode)
         self.backend.set_status("running")

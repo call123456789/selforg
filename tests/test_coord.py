@@ -168,11 +168,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("SELFORG_ROOT", out["error"])
 
-    def test_legacy_root_script_works_from_unrelated_cwd(self):
+    def test_module_coord_cli_works_from_unrelated_cwd(self):
         other_cwd = self.root / "nested" / "elsewhere"
         other_cwd.mkdir(parents=True)
-        env = {**self._old_env, "SELFORG_ROOT": str(self.root), "SELFORG_AGENT_ID": "agent-1"}
-        proc = subprocess.run([sys.executable, str(REPO_ROOT / "selforg_agent_cli.py"), "status"],
+        env = {**self._old_env, "PYTHONPATH": str(REPO_ROOT),
+               "SELFORG_ROOT": str(self.root), "SELFORG_AGENT_ID": "agent-1"}
+        proc = subprocess.run([sys.executable, "-m", "selforg.coord_cli", "status"],
                               cwd=other_cwd, env=env, capture_output=True, text=True, timeout=15)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["status"], "running")

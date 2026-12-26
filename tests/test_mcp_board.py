@@ -8,7 +8,6 @@ import tempfile
 import unittest
 
 from selforg.coord import Board
-from selforg.mcp import _Server
 from selforg.mcp_board import BoardMcpServer, TOOLS, call_tool
 from selforg.state_port import InMemoryStateBackend, SQLiteStateBackend
 from selforg.store import Conflict
@@ -86,6 +85,11 @@ class McpProtocolTests(unittest.TestCase):
 
 class McpStdioRoundTripTests(unittest.TestCase):
     def test_real_subprocess_mcp_client_roundtrip(self):
+        import subprocess
+        import sys
+        import threading
+        import queue
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "run"
             backend = SQLiteStateBackend(root)
@@ -98,25 +102,55 @@ class McpStdioRoundTripTests(unittest.TestCase):
                 "SELFORG_ROOT": str(root),
                 "SELFORG_AGENT_ID": "agent-1",
             }
-            import sys
-            srv = _Server("board", [sys.executable, "-m", "selforg.mcp_board"],
-                          env, REPO_ROOT, Path(tmp) / "mcp.log", timeout=15)
-            srv.start()
+            proc = subprocess.Popen([sys.executable, "-m", "selforg.mcp_board"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, cwd=str(REPO_ROOT), env=env)
+            q: queue.Queue = queue.Queue()
+
+            def reader():
+                for line in proc.stdout:
+                    try:
+                        q.put(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
+
+            t = threading.Thread(target=reader, daemon=True)
+            t.start()
+            next_id = [0]
+
+            def request(method, params=None):
+                next_id[0] += 1
+                rid = next_id[0]
+                proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}}) + "\n")
+                proc.stdin.flush()
+                while True:
+                    msg = q.get(timeout=10)
+                    if msg.get("id") == rid:
+                        return msg.get("result", {})
+
             try:
-                self.assertTrue(any(t["name"] == "claim_task" for t in srv.tools))
-                res = srv.request("tools/call", {"name": "create_task", "arguments": {
-                    "key": "rt", "title": "t", "description": "d", "acceptance": "a"}}, timeout=10)
+                init = request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test"}})
+                self.assertIn("tools", init["capabilities"])
+                proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+                proc.stdin.flush()
+                tools = request("tools/list")["tools"]
+                self.assertTrue(any(x["name"] == "claim_task" for x in tools))
+                res = request("tools/call", {"name": "create_task", "arguments": {
+                    "key": "rt", "title": "t", "description": "d", "acceptance": "a"}})
                 self.assertFalse(res.get("isError"), res)
                 snap = Board(SQLiteStateBackend(root), "agent-1").list_tasks()
                 self.assertEqual(len(snap["tasks"]), 1)
                 self.assertEqual(snap["tasks"][0]["title"], "t")
             finally:
-                proc = srv.proc
-                srv.stop()
-                if proc is not None:
-                    for stream in (proc.stdin, proc.stdout):
-                        if stream is not None:
-                            stream.close()
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                proc.stdin.close()
+                proc.stdout.close()
+                proc.stderr.close()
 
 
 if __name__ == "__main__":

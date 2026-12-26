@@ -1,33 +1,14 @@
-# Use this config for benchmark runs. Change only the backend/profile choices as needed.
+# Protected benchmark runs: keep answers out of inputs and grade in a separate verifier container.
 [run]
+subharness = "claude"
 workers = 1
-max_agents = 8
+max_agents = 4
 max_decisions = 1000
-max_seconds = 7200
+max_seconds = 3600
 max_tokens = 0
-max_tasks = 1000
-lease_seconds = 120
-idle_recheck_seconds = 5
-stall_seconds = 600
+max_tasks = 200
 protect_hidden_answers = true
+shared_workspace = true
 
 [backend]
-type = "pi"
-timeout_seconds = 180
-
-[backend_profiles.pi]
-type = "pi"
-timeout_seconds = 180
-
-[backend_profiles.claude]
-type = "claude"
-timeout_seconds = 180
-
-[backend_profiles.codex]
-type = "codex"
-timeout_seconds = 180
-
-[tools]
-allow_commands = false
-allowed_commands = []
-command_timeout_seconds = 60
+model = ""

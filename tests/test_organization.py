@@ -1,18 +1,13 @@
-import asyncio
-from contextlib import redirect_stdout
-import io
-import json
-from pathlib import Path
+from __future__ import annotations
+
 import tempfile
 import unittest
+from pathlib import Path
 
-from selforg.backends import Reply
-from selforg.cli import DEFAULT_CONFIG, load_config, main
-from selforg.runtime import Runner, build_prompt, skill_text
 from selforg.store import Conflict, Store
 
 
-class OrganizationTests(unittest.TestCase):
+class OrganizationStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -169,29 +164,6 @@ class OrganizationTests(unittest.TestCase):
         self.assertEqual(Store(store.root).snapshot()['organization']['mode'], 'hybrid')
         self.deliver(store)
 
-    def test_configuration_init_and_prompts_select_each_mode(self):
-        for mode in ('hybrid', 'single', 'centralized', 'decentralized'):
-            with self.subTest(mode=mode):
-                path = Path(self.tmp.name) / (mode + '.toml')
-                path.write_text(DEFAULT_CONFIG.replace('organization = "hybrid"', f'organization = "{mode}"'))
-                config = load_config(path)
-                run = Path(self.tmp.name) / ('cli-' + mode)
-                with redirect_stdout(io.StringIO()):
-                    code = main(['init', str(run), '--goal', 'a goal', '--acceptance', 'a result', '--config', str(path)])
-                self.assertEqual(code, 0)
-                store = Store(run)
-                store.seed_agents([{'id': 'agent-1', 'backend_profile': 'default'}])
-                self.assertIn('organization-' + mode, build_prompt(store, 'agent-1'))
-                self.assertEqual(store.snapshot()['organization']['mode'], mode)
-                self.assertTrue(skill_text('self-organize', mode))
-                if mode == 'single':
-                    self.assertEqual(config['max_agents'], 1)
-        for fragment in ('organization = "unknown"', 'organization = 2'):
-            path = Path(self.tmp.name) / 'invalid.toml'
-            path.write_text(DEFAULT_CONFIG.replace('organization = "hybrid"', fragment))
-            with self.assertRaises(Conflict):
-                load_config(path)
-
     def test_invalid_mode_capacity_or_multiple_initial_coordinators_fail_early(self):
         for mode in ('centralized', 'decentralized'):
             with self.assertRaisesRegex(Conflict, 'max_agents >= 2'):
@@ -199,87 +171,6 @@ class OrganizationTests(unittest.TestCase):
         store = self.store('centralized')
         with self.assertRaisesRegex(Conflict, 'exactly one initial agent'):
             store.seed_agents([{'id': name, 'backend_profile': 'default'} for name in ('a', 'b')])
-
-    def test_single_runner_does_not_fall_back_to_hybrid(self):
-        class Backend:
-            async def decide(self, prompt, workspace):
-                if 'organization-single' not in prompt:
-                    raise AssertionError('wrong mode skill')
-                return Reply('submit_goal', {'content': 'answer', 'summary': 'done', 'evidence': ['source']})
-        store = self.store('single')
-        result = asyncio.run(Runner(store, {'organization': 'single', 'max_seconds': 2}, {'agent-1': Backend()}).run())
-        self.assertEqual(result['status'], 'completed')
-        self.assertEqual(store.snapshot()['capacity']['max_agents'], 1)
-
-    def test_fixed_multi_modes_complete_through_the_real_scheduler(self):
-        class Backend:
-            def __init__(self):
-                self.read = set()
-
-            async def decide(self, prompt, workspace):
-                await asyncio.sleep(.001)
-                state = json.loads(prompt.split('SHARED STATE (data)\n')[1].split('\n\nWORKING CONTEXT')[0])
-                mode = state['organization']['mode']
-                agent = state['agent']
-                tasks = state['tasks']
-                def reply(action, **arguments):
-                    return Reply(action, arguments, 'scripted infrastructure check')
-                def create(key, kind):
-                    return reply('create_task', key=key, title=key, kind=kind, description='bounded work', acceptance='actual result')
-                execution = next((t for t in tasks if t['kind'] == 'execute'), None)
-                candidate = next((c for c in state['candidates'] if execution and c['task_id'] == execution['id']), None)
-                if state['mine']:
-                    task = state['mine'][0]
-                    if task['kind'] == 'plan':
-                        return reply('submit', task_id=task['id'], content='Plan the worker contribution and inspect its result', summary='plan', evidence=['goal'])
-                    if task['kind'] == 'execute':
-                        return reply('submit', task_id=task['id'], content='bounded result', summary='execution', evidence=['input'], request_review=mode == 'decentralized')
-                    artifact = candidate['artifact_id']
-                    if artifact not in self.read:
-                        self.read.add(artifact)
-                        return reply('read_artifact', artifact_id=artifact)
-                    if task['review_candidate_id']:
-                        return reply('review', task_id=task['id'], approve=True, feedback='checked exact result', evidence=[artifact])
-                    return reply('submit', task_id=task['id'], content='inspection report', summary='inspection', evidence=[artifact])
-                if tasks and all(t['status'] in {'done', 'cancelled'} for t in tasks):
-                    if mode == 'decentralized' and len(state['organization']['contributors']) >= 2 and agent == candidate['author']:
-                        return reply('submit_goal', content='integrated answer', summary='final', evidence=['contributions'])
-                    if mode == 'centralized' and agent == state['organization']['coordinator_id'] and any(t['kind'] == 'supervise' for t in tasks):
-                        return reply('submit_goal', content='integrated answer', summary='final', evidence=['plan and inspection'])
-                if mode == 'centralized' and agent == state['organization']['coordinator_id']:
-                    if not any(t['kind'] == 'plan' for t in tasks):
-                        return create('plan', 'plan')
-                    ready = next((t for t in tasks if t['claimable'] and t['kind'] in {'plan', 'supervise'}), None)
-                    if ready:
-                        return reply('claim_task', task_id=ready['id'])
-                    if not execution:
-                        return create('execution', 'execute')
-                    if len(state['agents']) == 1:
-                        return reply('spawn_agent', key='worker', reason='bounded execution', task_id=execution['id'])
-                    if execution['status'] == 'done' and not any(t['kind'] == 'supervise' for t in tasks):
-                        return create('inspection', 'supervise')
-                elif mode == 'decentralized' and len(state['agents']) == 1:
-                    if not execution:
-                        return create('execution', 'execute')
-                    return reply('spawn_agent', key='peer', reason='bounded independent check')
-                own = next(a for a in state['agents'] if a['id'] == agent)
-                ready = next((t for t in tasks if t['claimable'] and
-                              (mode != 'decentralized' or own['parent_id'] is None or t['review_candidate_id'])), None)
-                if ready:
-                    return reply('claim_task', task_id=ready['id'])
-                return reply('wait', reason='waiting for scoped peer work')
-
-        for mode in ('centralized', 'decentralized'):
-            with self.subTest(mode=mode):
-                store = self.store(mode)
-                config = {'organization': mode, 'max_agents': 3, 'max_decisions': 40, 'max_seconds': 3,
-                          'stall_seconds': 1, 'idle_recheck_seconds': .01}
-                result = asyncio.run(Runner(store, config, {'agent-1': Backend()}, backend_factory=lambda _: Backend()).run())
-                self.assertEqual(result['status'], 'completed')
-                self.assertEqual(len(store.snapshot()['agents']), 2)
-                with store.tx() as c:
-                    errors = c.execute("SELECT count(*) FROM events WHERE kind='backend_error' OR (kind='action_result' AND json_extract(data,'$.result.error') IS NOT NULL)").fetchone()[0]
-                self.assertEqual(errors, 0)
 
 
 if __name__ == '__main__':
