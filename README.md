@@ -29,25 +29,37 @@ max_agents = 4
 
 ### Native agent runtime (v10+)
 
-**Native runtime is the default for benchmark runs.** `bench.py` now runs every
-organization mode through the same native-pi agent runtime; `--json-backend` is the
-explicit opt-out for the legacy JSON action loop.
+**Sub-harness meta runtime (default when `native_runtime = true` and no `native_command`):**
+`MetaRunner` (`selforg/meta.py`) orchestrates inner CLI harnesses through a pluggable
+`SubHarness` interface (`selforg/subharness/`), decoupled from storage via the
+`StateBackend` port (`selforg/state_port.py`, SQLite by default).
 
-- one initial agent; each agent is a real `pi` process with native
-  `read`/`bash`/`edit`/`write` tools;
-- **single** works directly: no task board, no `selforg_agent_cli`, no claim/submit/spawn;
-- **hybrid/centralized/decentralized** use `selforg_agent_cli.py` for the task board
-  (`list`, `get`, `create`, `claim`, `spawn`, `submit`, `messages`, `goal-submit`) and
-  may spawn peers dynamically;
-- **hybrid/centralized/decentralized** grade a workspace snapshot taken after submit;
-  if no submitted snapshot exists, the benchmark scores 0;
-- **single** is exempt from submit and is graded from its live workspace;
-- modes differ only by their skill documents and Store gates, not by a separate runtime;
+- `subharness` selects the inner CLI harness: `"pi"`, `"claude"`, `"codex"`, or `"kimi"`;
+  custom options go in `subharness_options` (including `executable` and `extra_args`).
+- `single` works directly in the workspace without the task board; other modes use
+  native MCP board tools (server `selforg.mcp_board`, when the sub-harness supports MCP)
+  or the Bash CLI `python3 -m selforg.coord_cli` (or legacy `selforg_agent_cli.py`).
+  Identity is injected via `SELFORG_ROOT`/`SELFORG_AGENT_ID` environment variables.
+- Dynamic `spawn` is tracked from the shared roster; sub-agent token usage feeds team
+  budgets (`max_tokens`, `max_seconds`) and cancellation cleans up whole process groups.
+- **hybrid/centralized/decentralized** grade the submitted snapshot in `<run_dir>/submitted/`,
+  written only when the goal is explicitly `done`; without it there is no submitted snapshot.
+- **single** is exempt from goal submit and is graded from its live workspace.
 - `team` is not an active organization mode; it was removed after v5.
 
-For a direct `selforg init` run (not via `bench.py`), set `native_runtime = true` and
-provide `native_command`/`native_pi_config`; the JSON backend is only the explicit
-fallback.
+If `native_command` is explicitly set, the legacy external-wrapper native runtime still
+runs for compatibility; otherwise no external private wrapper script is required.
+
+### Harbor integration (`evals/harbor/`)
+
+`evals/harbor/agent.py` provides `SelforgAgent` (`BaseInstalledAgent`) which uploads the
+selforg package into a Harbor task sandbox and runs `MetaRunner` inside it, publishing
+only submitted snapshots to `/logs/artifacts/submitted` and live workspaces to
+`/logs/artifacts/workspace`. Metrics and selforg metadata are backfilled through
+`AgentContext`. `evals/harbor/runner.py` is a thin wrapper that generates official Harbor
+job configs (agent × task cross-product, local `-e docker` or cloud providers such as
+`-e daytona`) and summarizes rewards into `summary.csv`. Run it with an environment that
+has Harbor installed, keeping `selforg` core dependency-free.
 
 每次决策都会注入 `skills/organization/<模式>/SKILL.md`，共同的 plan/coordinate/supervise/execute 技能仍按任务加载，组织规则优先。`status.json` 和共享状态的 `organization` 记录模式、中心化协调者 ID 和实质贡献者。模式初始化后固定；比较不同模式应使用新的 run 目录，恢复旧运行时沿用其模式；早期没有模式字段的运行按 hybrid 处理。
 
