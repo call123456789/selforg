@@ -132,6 +132,9 @@ class MetaRunner:
                 ]
             lines.append("When you finish a claimed task, submit it. When all tasks are closed and acceptance holds, deliver with submit_goal / goal-submit.")
         else:
+            single_skill = _skill_text("single-native")
+            if single_skill:
+                lines += ["", "Organization rules and runbook:", single_skill]
             lines.append("Complete the task directly in your current workspace directory and leave the final files there.")
 
         if self.config.get("extra_instructions"):

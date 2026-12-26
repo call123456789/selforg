@@ -23,43 +23,16 @@ python3 dataset/math/download.py
 
 下载器校验固定 SHA-256，转换时保持行顺序；来源记录在 `source/provenance.json`，文件校验和列在 `dataset/SHA256SUMS`。
 
-## 用真实 harness 测 10 题
+## 准备公开输入与运行方式
 
-在项目根目录运行：
-
-```bash
-python3 dataset/math/benchmark.py --run-dir runs/math-10 --limit 10
-```
-
-这是 **10 次独立的 harness 运行**。每题从一个 seed agent 开始；默认 hybrid 模式下，agent 自行判断是否直接完成、拆分工作、邀请同伴或请求独立复核。通过 `--config examples/organization.toml` 可选择 single、centralized 或 decentralized，届时每题都遵守所选模式。各题上下文互不共享。默认按顺序运行，单题内部按模式规则扩容。
-
-```text
-runs/math-10/
-  manifest.json                  # 本次选题和单题目录映射
-  input/                         # 本次所有选题的无答案副本
-  cases/00000/                   # 第一道题的完整 harness run
-    input/case.json              # 只含这一题
-    config.toml
-    state.sqlite3
-    events.jsonl
-    work/agent-*/
-    artifacts/
-    result.md                    # 总目标完成后生成；复核由 agent 自主选择
-    predictions.json
-  cases/00001/ ...
-  partial_predictions.json        # 已完成题目，持续保存
-  predictions.json               # 全部完成后汇总
-  metrics.json
-  status.json
-```
-
-只初始化目录、暂不调用模型：
+旧的本地逐题 `benchmark.py` / `dataset/runner.py` 驱动已随旧 JSON 动作循环一起退役。当前推荐通过 Harbor 任务运行评测（见根 README 的 `evals/harbor/` 一节），或者直接用 `selforg init` / `selforg run`（`MetaRunner`）跑小规模验证：
 
 ```bash
-python3 dataset/math/benchmark.py --run-dir runs/math-10 --limit 10 --prepare-only
+python3 dataset/math/download.py
+python3 dataset/prepare.py math --output-dir runs/math-input --limit 10
 ```
 
-恢复时使用相同命令和 `--limit`。已完成题目跳过模型调用；某题暂停时立即停止启动后续题。恢复前会检查选题、输入指纹和隔离配置，避免悄悄换题。默认后端为 Pi / Shusheng `Agents-A1`，可通过 `--config` 换配置；必须保留 protected 模式。预算配置按单题生效。
+`prepare.py` 只导出白名单字段（`task_id`、`problem`），输出无答案公开输入，可传给 `selforg init --input`。需要保护答案时，外层隔离依赖 Harbor 的容器与独立 verifier（separate verifier），`protect_hidden_answers=true` 只负责拒绝带答案字段的输入文件。
 
 ## 评分
 
@@ -75,7 +48,7 @@ python3 dataset/math/benchmark.py --run-dir runs/math-10 --limit 10 --prepare-on
 python3 dataset/math/evaluate.py runs/math-10/predictions.json --input-dir runs/math-10/input
 ```
 
-`--input-dir` 决定固定分母，包括缺失预测；省略时按完整 5,000 题测试集评分。输出包括准确率、缺失/无效答案数，以及学科、难度分组指标。默认不输出参考答案。
+`--input-dir` 决定固定分母（例如 `python3 dataset/math/evaluate.py predictions.json --input-dir runs/math-input`），包括缺失预测；省略时按完整 5,000 题测试集评分。输出包括准确率、缺失/无效答案数，以及学科、难度分组指标。默认不输出参考答案。
 
 评分器提取参考解答的最后一个 `\boxed{...}` / `\fbox{...}`，调用原作者 `math_equivalence.py` 的归一化字符串比较。代码固定于官方版本 `985bdc1696e88e8643f081a0ff4719da39f2ae2a`，保存在 `vendor/`。**这不是通用符号代数判等**；例如并非所有等价分数或代数变形都会自动判为相同。指标口径固定，不在测评中调用额外模型裁判。
 

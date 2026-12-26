@@ -111,8 +111,7 @@ If parallel:
    spawn --key <unique-key> --reason "<why this shard is independent>" \
      --brief "<same work order + output path + check>" --task <TASK_ID>
    ```
-   In the legacy JSON runtime, the equivalent action is `delegate_task`; use one peer per
-   substantial shard, not one per file.
+   Spawn one peer per substantial shard, not one per file.
 3. Never give two peers the same output path. One file has one owner at a time.
 4. Do not take a module shard yourself if you are also integrating; keep turns for unblocking
    shared imports, checking peers' files and the final merge.
@@ -150,8 +149,7 @@ submitting. After merging, rerun the full check and repair or revert regressions
 1. Run `list`. If any task is not `done`/`cancelled`, return to Step 0.
 2. Assemble the final artifact yourself and check it against public acceptance on the actual files.
 3. Reserve roughly the last one-seventh of the budget for merging, full checks and repairs.
-4. Keep the best tested candidate, not the newest. If the runtime supports `checkpoint`/`restore`,
-   save a passing checkpoint and restore it instead of shipping a broken tree.
+4. Keep the best tested version, not the newest broken edit; revert broken changes before delivery.
 5. Run:
    ```bash
    goal-submit --summary "<one line>" --content "<final report>"

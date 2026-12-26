@@ -1,12 +1,12 @@
 ---
 name: organization-single-native
-description: One native pi agent, working directly; no harness task board.
+description: One native sub-harness agent, working directly; no harness task board.
 ---
 # Single native agent
 
 You are the only agent. Work directly in the provided workspace directory (your current working directory).
 
-Do **not** use the selforg task board (`coord_cli` / `selforg_agent_cli.py`):
+Do **not** use the selforg task board (`coord_cli` or board MCP tools):
 
 - do not `list`, `claim`, `create`, `submit`, or `goal-submit` tasks;
 - do not spawn peers;

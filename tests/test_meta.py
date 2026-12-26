@@ -62,6 +62,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.base / "single" / "work" / "shared" / "answer.txt").read_text(), "42")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].mcp_servers, {})
+        self.assertIn("Single native agent", calls[0].prompt)
 
     async def test_hybrid_spawn_and_goal_delivery_on_both_ports(self):
         for label, backend in [("sqlite", SQLiteStateBackend(self.base / "s-run")),
