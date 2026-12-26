@@ -72,6 +72,10 @@ class SubHarness(ABC):
 
     prompt_stdin = False
 
+    def skip_raw_line(self, line: str) -> bool:
+        return ('"type":"message_update"' in line or '"type": "message_update"' in line
+                or '"type":"tool_execution_update"' in line or '"type": "tool_execution_update"' in line)
+
     def stdin_text(self, spec: SubAgentSpec) -> str | None:
         return spec.prompt if self.prompt_stdin else None
 
@@ -118,6 +122,8 @@ class SubHarness(ABC):
                 await out
 
         async def on_line(line: str) -> None:
+            if self.skip_raw_line(line):
+                return
             stripped = line.strip()
             if not stripped:
                 return
@@ -138,6 +144,7 @@ class SubHarness(ABC):
                 self.build_argv(spec), cwd=Path(spec.workspace), env=env,
                 timeout_sec=float(spec.timeout_sec), on_line=on_line,
                 stdin_text=self.stdin_text(spec), log_path=log_path,
+                keep_raw_line=lambda line: not self.skip_raw_line(line),
             )
             returncode, stderr_tail, timed_out = outcome.returncode, outcome.stderr_tail, outcome.timed_out
         except asyncio.CancelledError:

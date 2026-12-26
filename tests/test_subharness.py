@@ -245,3 +245,32 @@ class EventAndRunTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RawDeltaFilterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stream_deltas_not_parsed_or_written_but_final_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / "deltas.py"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json\n"
+                "for i in range(50):\n"
+                "    print(json.dumps({'type': 'message_update', 'delta': 'x' * 10000}))\n"
+                "print(json.dumps({'type': 'message_end', 'message': {'role': 'assistant',"
+                " 'content': [{'type': 'text', 'text': 'FINAL'}],"
+                " 'usage': {'input': 10, 'output': 5}}}))\n"
+                "print(json.dumps({'type': 'agent_end'}))\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            log_path = root / "traj.jsonl"
+            h = PiSubHarness(executable=str(fake))
+            spec = SubAgentSpec(agent_id="a1", prompt="go", workspace=root, log_path=log_path)
+            res = await h.run(spec)
+            self.assertEqual(res.status, "completed")
+            self.assertEqual(res.final_text, "FINAL")
+            saved = log_path.read_text(encoding="utf-8")
+            self.assertNotIn("message_update", saved)
+            self.assertIn("message_end", saved)
+            self.assertLess(len(saved), 2000)
