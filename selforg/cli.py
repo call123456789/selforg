@@ -122,7 +122,7 @@ def load_config(path):
                "min_contributors", "max_parallel_backends", "charge_format_errors", "max_format_failures",
                "native_single", "native_runtime", "native_thinking", "native_command", "native_pi_config", "native_env",
                "native_pythonpath", "subharness", "subharness_options", "subharness_executable",
-               "subharness_extra_args", "backend_options", "extra_instructions",
+               "subharness_extra_args", "backend_options", "extra_instructions", "workspace_dir",
                "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
@@ -168,6 +168,8 @@ def load_config(path):
         raise Conflict("subharness_extra_args must be an array of nonempty strings")
     if not isinstance(config.setdefault("extra_instructions", ""), str):
         raise Conflict("extra_instructions must be a string")
+    if config.get("workspace_dir") is not None and not isinstance(config["workspace_dir"], str):
+        raise Conflict("workspace_dir must be a string")
     for name, default in {"max_seconds": 1800, "lease_seconds": 120, "idle_recheck_seconds": 15,
                           "stall_seconds": 300, "task_stall_seconds": 600}.items():
         value = config.setdefault(name, default)

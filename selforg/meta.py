@@ -48,6 +48,7 @@ class MetaRunner:
         self.kind = config.get("subharness") or "pi"
         self.shared_workspace = bool(config.get("shared_workspace", True))
         self.workspace_root = Path(config["workspace_root"]) if config.get("workspace_root") else self.run_dir / "work"
+        self.shared_workspace_dir = Path(config["workspace_dir"]) if config.get("workspace_dir") else None
         self.max_seconds = float(config.get("max_seconds", 1800))
         self.max_tokens = int(config.get("max_tokens", 0) or 0)
         self.max_decisions = int(config.get("max_decisions", 10000))
@@ -177,10 +178,16 @@ class MetaRunner:
             "output_tokens": sum(u["output_tokens"] for u in self.usage_by_agent.values()),
         }
 
+    def agent_workspace(self, agent_id: str) -> Path:
+        if self.shared_workspace and self.shared_workspace_dir is not None:
+            self.shared_workspace_dir.mkdir(parents=True, exist_ok=True)
+            return self.shared_workspace_dir
+        return workspace_for_agent(self.workspace_root, agent_id, self.shared_workspace)
+
     def _start_agent(self, row: dict[str, Any], deadline: float) -> None:
         agent_id = row["id"]
         harness = self.subharness_factory(self.kind)
-        ws = workspace_for_agent(self.workspace_root, agent_id, self.shared_workspace)
+        ws = self.agent_workspace(agent_id)
         remaining = max(1.0, deadline - time.monotonic())
         spec = SubAgentSpec(
             agent_id=agent_id,
@@ -220,7 +227,8 @@ class MetaRunner:
         self.tasks[agent_id] = asyncio.create_task(runner(), name=f"subharness-{agent_id}")
 
     def _snapshot_submitted(self) -> Path | None:
-        src = self.workspace_root / ("shared" if self.shared_workspace else "")
+        src = self.shared_workspace_dir if (self.shared_workspace and self.shared_workspace_dir is not None) else (
+            self.workspace_root / "shared" if self.shared_workspace else self.workspace_root)
         dst = self.run_dir / "submitted"
         if not src.exists():
             return None

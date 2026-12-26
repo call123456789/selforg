@@ -1493,6 +1493,7 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
             "max_decisions": self.config.get("max_decisions", 10000),
             "max_agents": self.config.get("max_agents", 8),
             "shared_workspace": self.config.get("shared_workspace", True),
+            "workspace_dir": self.config.get("workspace_dir"),
             "model": self.config.get("model") or backend_profile.get("model") or "",
             "thinking": self.config.get("native_thinking", ""),
             "extra_instructions": self.config.get("extra_instructions") or "",
