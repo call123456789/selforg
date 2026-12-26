@@ -1470,13 +1470,49 @@ will say so; read the mode skill and adapt. Spawned agents start automatically.
                 "format_errors": 0, "recoveries": 0, "run_dir": str(self.store.root),
                 "native_timed_out": timed_out}
 
+    async def run_meta_runtime(self):
+        from .meta import MetaRunner
+        from .state_port import SQLiteStateBackend
+        snap = self.store.snapshot()
+        goal = snap["goal"]
+        sub_opts = dict(self.config.get("subharness_options") or {})
+        if self.config.get("subharness_executable"):
+            sub_opts["executable"] = self.config["subharness_executable"]
+        if self.config.get("subharness_extra_args"):
+            sub_opts["extra_args"] = list(self.config["subharness_extra_args"])
+        backend_profile = self.config.get("backend") or {}
+        run_config = {
+            "goal": goal.get("description") or "",
+            "acceptance": goal.get("acceptance") or "",
+            "organization": self.config.get("organization", "hybrid"),
+            "subharness": self.config.get("subharness", "pi"),
+            "subharness_options": sub_opts,
+            "backend_options": dict(self.config.get("backend_options") or {}),
+            "max_seconds": self.config.get("max_seconds", 1800),
+            "max_tokens": self.config.get("max_tokens", 0),
+            "max_decisions": self.config.get("max_decisions", 10000),
+            "max_agents": self.config.get("max_agents", 8),
+            "shared_workspace": self.config.get("shared_workspace", True),
+            "model": self.config.get("model") or backend_profile.get("model") or "",
+            "thinking": self.config.get("native_thinking", ""),
+            "extra_instructions": self.config.get("extra_instructions") or "",
+        }
+        meta = MetaRunner(
+            self.store.root, SQLiteStateBackend(self.store), run_config,
+            subharness_factory=getattr(self, "subharness_factory", None),
+        )
+        result = await meta.run()
+        self.reason = result.get("reason", "native_finished_incomplete")
+        self.store.set_status("completed" if result.get("reason") == "completed" else "paused")
+        return result
+
     async def run(self):
         self.prepare_roster()
         if self.config.get("native_runtime") or (
                 self.config.get("native_single") and self.config.get("organization") == "single"):
-            return await self.run_native_runtime()
-        if self.config.get("native_single") and self.config.get("organization") == "single":
-            return await self.run_native_single()
+            if self.config.get("native_command"):
+                return await self.run_native_runtime()
+            return await self.run_meta_runtime()
         parallel = self.config.get("max_parallel_backends", 0)
         self.backend_slots = asyncio.Semaphore(parallel) if parallel else None
         self.store.set_status("running")

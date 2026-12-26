@@ -121,7 +121,8 @@ def load_config(path):
                "protect_hidden_answers", "organization", "shared_workspace", "require_peer_review",
                "min_contributors", "max_parallel_backends", "charge_format_errors", "max_format_failures",
                "native_single", "native_runtime", "native_thinking", "native_command", "native_pi_config", "native_env",
-               "native_pythonpath",
+               "native_pythonpath", "subharness", "subharness_options", "subharness_executable",
+               "subharness_extra_args", "backend_options", "extra_instructions",
                "task_stall_seconds", "context_source_chars", "context_history_turns", "context_history_chars"}
     if set(config) - allowed:
         raise Conflict("Unknown run configuration field")
@@ -152,6 +153,21 @@ def load_config(path):
             raise Conflict(f"{name} must be a string")
     if config["native_single"] and config.get("organization") != "single":
         raise Conflict("native_single is only supported with organization=single")
+    from .subharness import SUBHARNESS_CLASSES
+    subharness = config.setdefault("subharness", "pi")
+    if not isinstance(subharness, str) or subharness not in SUBHARNESS_CLASSES:
+        raise Conflict(f"subharness must be one of {sorted(SUBHARNESS_CLASSES)}")
+    for name in ("subharness_options", "backend_options"):
+        value = config.setdefault(name, {})
+        if not isinstance(value, dict) or not all(isinstance(k, str) for k in value):
+            raise Conflict(f"{name} must be a table with string keys")
+    if not isinstance(config.setdefault("subharness_executable", ""), str):
+        raise Conflict("subharness_executable must be a string")
+    if not isinstance(config.setdefault("subharness_extra_args", []), list) or not all(
+            isinstance(x, str) and x for x in config["subharness_extra_args"]):
+        raise Conflict("subharness_extra_args must be an array of nonempty strings")
+    if not isinstance(config.setdefault("extra_instructions", ""), str):
+        raise Conflict("extra_instructions must be a string")
     for name, default in {"max_seconds": 1800, "lease_seconds": 120, "idle_recheck_seconds": 15,
                           "stall_seconds": 300, "task_stall_seconds": 600}.items():
         value = config.setdefault(name, default)

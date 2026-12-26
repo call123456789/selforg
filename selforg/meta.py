@@ -67,9 +67,10 @@ class MetaRunner:
             self.backend.initialize(self.goal_text, self.acceptance or self.goal_text,
                                     max_agents=self.max_agents, organization=self.mode)
         max_agents = 1 if self.mode == "single" else self.max_agents
-        seeds = [{"id": "agent-1", "backend_profile": "default"}]
-        self.backend.seed_agents(seeds, max_agents=max_agents,
-                                 available_backends=[self.kind], organization=self.mode)
+        if not snap.get("agents"):
+            seeds = [{"id": "agent-1", "backend_profile": "default"}]
+            self.backend.seed_agents(seeds, max_agents=max_agents,
+                                     available_backends=[self.kind], organization=self.mode)
         self.backend.set_status("running")
         snap = self.backend.snapshot()
         if self.mode != "single" and not snap.get("tasks"):
