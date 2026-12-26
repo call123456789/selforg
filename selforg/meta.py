@@ -1,0 +1,294 @@
+"""Meta-harness orchestrator: coordinates sub-harness agents via StateBackend + SubHarness ports.
+
+Decoupled from both storage implementation (StateBackend) and inner CLI harness
+(SubHarness). SQLite and SQLite-backed Store gates are reached only through the
+injected StateBackend.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path
+import shutil
+import sys
+import time
+from typing import Any, Callable
+
+from .coord import Board, read_organization_skill
+from .state_port import StateBackend
+from .store import Conflict
+from .subharness import SubAgentEvent, SubAgentSpec, SubHarness, create_subharness
+
+HARNESS_ROOT = str(Path(__file__).resolve().parent.parent)
+SKILLS_DIR = Path(__file__).resolve().parent / "skills"
+
+
+def _skill_text(name: str) -> str:
+    path = SKILLS_DIR / "organization" / name / "SKILL.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def workspace_for_agent(root: Path, agent_id: str, shared: bool) -> Path:
+    path = root / ("shared" if shared else agent_id)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+class MetaRunner:
+    def __init__(self, run_dir: Path | str, backend: StateBackend, config: dict[str, Any],
+                 *, subharness_factory: Callable[[str], SubHarness] | None = None):
+        self.run_dir = Path(run_dir)
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.backend = backend
+        self.config = config
+        self.subharness_factory = subharness_factory or (
+            lambda kind: create_subharness(kind, **(config.get("subharness_options") or {}))
+        )
+        self.mode = config.get("organization") or "hybrid"
+        self.kind = config.get("subharness") or "pi"
+        self.shared_workspace = bool(config.get("shared_workspace", True))
+        self.workspace_root = Path(config["workspace_root"]) if config.get("workspace_root") else self.run_dir / "work"
+        self.max_seconds = float(config.get("max_seconds", 1800))
+        self.max_tokens = int(config.get("max_tokens", 0) or 0)
+        self.max_decisions = int(config.get("max_decisions", 10000))
+        self.max_agents = int(config.get("max_agents", 8))
+        self.goal_text = config.get("goal")
+        self.acceptance = config.get("acceptance", "")
+        self.reason = "not_started"
+        self.usage_by_agent: dict[str, dict[str, int]] = {}
+        self.started: set[str] = set()
+        self.results: dict[str, Any] = {}
+        self.tasks: dict[str, asyncio.Task] = {}
+
+    def prepare(self) -> None:
+        snap = self.backend.snapshot()
+        goal = snap.get("goal") or {}
+        if self.goal_text is not None and not goal.get("description"):
+            self.backend.initialize(self.goal_text, self.acceptance or self.goal_text,
+                                    max_agents=self.max_agents, organization=self.mode)
+        max_agents = 1 if self.mode == "single" else self.max_agents
+        seeds = [{"id": "agent-1", "backend_profile": "default"}]
+        self.backend.seed_agents(seeds, max_agents=max_agents,
+                                 available_backends=[self.kind], organization=self.mode)
+        self.backend.set_status("running")
+        snap = self.backend.snapshot()
+        if self.mode != "single" and not snap.get("tasks"):
+            board = Board(self.backend, "agent-1")
+            try:
+                board.create_task(
+                    "goal-task", "Complete the goal",
+                    (self.goal_text or goal.get("description") or "") + "\nAcceptance: " + (self.acceptance or goal.get("acceptance", "")),
+                    self.acceptance or goal.get("acceptance", "Goal acceptance criteria met"),
+                    kind="execute",
+                )
+            except Conflict as exc:
+                self.backend.log("harness", "meta_task_seed_failed", {"error": str(exc)})
+
+    def build_prompt(self, agent_row: dict[str, Any]) -> str:
+        agent_id = agent_row["id"]
+        snap = self.backend.snapshot(agent_id)
+        goal = snap["goal"]
+        lines = [
+            f"You are {agent_id} in selforg meta-harness (organization={self.mode}, sub-harness={self.kind}).",
+            f"Goal: {goal.get('description', '')}",
+            f"Acceptance criteria: {goal.get('acceptance', '')}",
+        ]
+        if self.mode != "single":
+            if agent_row.get("task_id"):
+                lines.append(f"Your assigned task_id is {agent_row['task_id']}. Claim it first before editing files.")
+            if agent_row.get("brief"):
+                lines.append(f"Your work brief: {agent_row['brief']}")
+            if agent_row.get("parent_id"):
+                lines.append(f"You were spawned by {agent_row['parent_id']}.")
+            org_skill = _skill_text(self.mode)
+            if org_skill:
+                lines += ["", "Organization rules and runbook:", org_skill]
+
+        harness = self.subharness_factory(self.kind)
+        if self.mode != "single":
+            if "mcp" in harness.capabilities:
+                lines += [
+                    "",
+                    "Coordination tools: use the native MCP tools from server `board` "
+                    "(list_tasks, get_task, claim_task, submit, submit_goal, create_task, spawn_agent, "
+                    "send_message, respond_message, list_messages, ack_messages, wait_for_activity, preflight). "
+                    "Your agent identity and run directory are already bound to that MCP server.",
+                    "Legacy tool names in the runbook map to these board tools (claim_task -> claim_task, "
+                    "submit -> submit, submit_goal -> submit_goal, spawn_agent -> spawn_agent, send_message -> send_message).",
+                ]
+            else:
+                cli = f"{sys.executable} -m selforg.coord_cli"
+                lines += [
+                    "",
+                    f"Coordination CLI (run via your bash/shell tool): {cli} <command>",
+                    f"Environment variables SELFORG_ROOT={self.run_dir} and SELFORG_AGENT_ID={agent_id} are already set; "
+                    "do not override them or pass another agent's identity.",
+                    "Commands: preflight, list, get --task ID, claim --task ID, submit --task ID --lease N --summary S --content C, "
+                    "create --key K --title T --description D --acceptance A, spawn --key K --reason R --brief B, "
+                    "send --to ID --text T, messages, goal-submit --summary S --content C, wait --after-id N --timeout-sec 20.",
+                ]
+            lines.append("When you finish a claimed task, submit it. When all tasks are closed and acceptance holds, deliver with submit_goal / goal-submit.")
+        else:
+            lines.append("Complete the task directly in your current workspace directory and leave the final files there.")
+
+        if self.config.get("extra_instructions"):
+            lines += ["", str(self.config["extra_instructions"])]
+        return "\n".join(lines)
+
+    def mcp_servers_for(self, agent_id: str, harness: SubHarness) -> dict[str, Any]:
+        if "mcp" not in harness.capabilities:
+            return {}
+        return {
+            "board": {
+                "command": sys.executable,
+                "args": ["-m", "selforg.mcp_board"],
+                "env": {
+                    "SELFORG_ROOT": str(self.run_dir),
+                    "SELFORG_AGENT_ID": agent_id,
+                    "PYTHONPATH": HARNESS_ROOT,
+                    "SELFORG_MAX_DECISIONS": str(self.max_decisions),
+                    "SELFORG_MAX_TOKENS": str(self.max_tokens),
+                },
+            }
+        }
+
+    def _handle_event(self, agent_id: str, ev: SubAgentEvent) -> None:
+        if ev.kind == "usage":
+            current = self.usage_by_agent.get(agent_id, {"input_tokens": 0, "output_tokens": 0})
+            new_in = max(0, int(ev.data.get("input_tokens", 0)) - current["input_tokens"])
+            new_out = max(0, int(ev.data.get("output_tokens", 0)) - current["output_tokens"])
+            self.usage_by_agent[agent_id] = {
+                "input_tokens": int(ev.data.get("input_tokens", 0)),
+                "output_tokens": int(ev.data.get("output_tokens", 0)),
+            }
+            if new_in or new_out:
+                self.backend.record_usage(agent_id, {"input_tokens": new_in, "output_tokens": new_out})
+        elif ev.kind == "tool_call":
+            self.backend.log(agent_id, "sub_tool_call", {"tool": ev.data.get("name")})
+        elif ev.kind == "message":
+            self.backend.log(agent_id, "sub_message", {"preview": str(ev.data.get("text", ""))[:300]})
+        elif ev.kind == "error":
+            self.backend.log(agent_id, "sub_error", {"error": str(ev.data.get("error", ""))[:500]})
+
+    def _usage_totals(self) -> dict[str, int]:
+        return {
+            "input_tokens": sum(u["input_tokens"] for u in self.usage_by_agent.values()),
+            "output_tokens": sum(u["output_tokens"] for u in self.usage_by_agent.values()),
+        }
+
+    def _start_agent(self, row: dict[str, Any], deadline: float) -> None:
+        agent_id = row["id"]
+        harness = self.subharness_factory(self.kind)
+        ws = workspace_for_agent(self.workspace_root, agent_id, self.shared_workspace)
+        remaining = max(1.0, deadline - time.monotonic())
+        spec = SubAgentSpec(
+            agent_id=agent_id,
+            prompt=self.build_prompt(row),
+            workspace=ws,
+            model=str(row.get("model") or self.config.get("model") or ""),
+            thinking=str(self.config.get("thinking") or ""),
+            timeout_sec=remaining,
+            mcp_servers={} if self.mode == "single" else self.mcp_servers_for(agent_id, harness),
+            env={
+                "SELFORG_ROOT": str(self.run_dir),
+                "SELFORG_AGENT_ID": agent_id,
+                "PYTHONPATH": HARNESS_ROOT + ((":" + os.environ["PYTHONPATH"]) if os.environ.get("PYTHONPATH") else ""),
+                "SELFORG_MAX_DECISIONS": str(self.max_decisions),
+                "SELFORG_MAX_TOKENS": str(self.max_tokens),
+            },
+            log_path=self.run_dir / f"subharness-{agent_id}.jsonl",
+            backend_options=dict(self.config.get("backend_options") or {}),
+        )
+        self.backend.agent_state(agent_id, "running")
+        self.started.add(agent_id)
+
+        async def runner():
+            try:
+                result = await harness.run(spec, on_event=lambda ev: self._handle_event(agent_id, ev))
+                self.results[agent_id] = result
+                self.backend.agent_state(agent_id, "done" if result.status == "completed" else "error",
+                                         None if result.status == "completed" else (result.error or result.status))
+            except asyncio.CancelledError:
+                self.backend.agent_state(agent_id, "cancelled")
+                raise
+            except Exception as exc:
+                self.results[agent_id] = exc
+                self.backend.agent_state(agent_id, "error", str(exc)[:500])
+                self.backend.log(agent_id, "subharness_exception", {"error": str(exc)[:500]})
+
+        self.tasks[agent_id] = asyncio.create_task(runner(), name=f"subharness-{agent_id}")
+
+    def _snapshot_submitted(self) -> Path | None:
+        src = self.workspace_root / ("shared" if self.shared_workspace else "")
+        dst = self.run_dir / "submitted"
+        if not src.exists():
+            return None
+        if dst.exists():
+            shutil.rmtree(dst)
+        dst.mkdir(parents=True)
+        target = dst / "work" / "shared"
+        shutil.copytree(src, target, ignore=shutil.ignore_patterns(".selforg-subharness", "pi-session-*", "native-*"))
+        (dst / "READY").write_text("submitted workspace snapshot\n", encoding="utf-8")
+        return dst
+
+    async def run(self) -> dict[str, Any]:
+        self.prepare()
+        started_at = time.monotonic()
+        deadline = started_at + self.max_seconds
+        snap = self.backend.snapshot()
+        for row in snap["agents"]:
+            self._start_agent(row, deadline)
+
+        while True:
+            snap = self.backend.snapshot()
+            if snap["goal"]["status"] == "done":
+                self.reason = "completed"
+                break
+            totals = self._usage_totals()
+            if self.max_tokens and totals["input_tokens"] + totals["output_tokens"] >= self.max_tokens:
+                self.reason = "budget_exhausted"
+                break
+            if time.monotonic() >= deadline:
+                self.reason = "time_budget_exhausted"
+                break
+            for row in snap["agents"]:
+                if row["id"] not in self.started and row["id"] not in self.tasks:
+                    self._start_agent(row, deadline)
+            pending = [t for t in self.tasks.values() if not t.done()]
+            if not pending:
+                if self.mode == "single":
+                    self.reason = "completed"
+                else:
+                    self.reason = "native_finished_incomplete"
+                break
+            await asyncio.wait(pending, timeout=min(0.5, max(0.05, deadline - time.monotonic())),
+                               return_when=asyncio.FIRST_COMPLETED)
+
+        for task in self.tasks.values():
+            if not task.done():
+                task.cancel()
+        if self.tasks:
+            await asyncio.gather(*self.tasks.values(), return_exceptions=True)
+
+        snap = self.backend.snapshot()
+        if snap["goal"]["status"] == "done":
+            self.reason = "completed"
+            self.backend.set_status("completed")
+            if self.mode != "single":
+                self._snapshot_submitted()
+        else:
+            self.backend.set_status("paused")
+        self.backend.log("harness", "runner_stopped", {"reason": self.reason, "meta": True})
+        try:
+            self.backend.export()
+        except Exception as exc:
+            self.backend.log("harness", "meta_export_failed", {"error": str(exc)[:300]})
+        totals = self._usage_totals()
+        return {
+            "status": self.backend.snapshot()["status"],
+            "reason": self.reason,
+            "elapsed_seconds": round(time.monotonic() - started_at, 3),
+            "usage": totals,
+            "agents_started": len(self.started),
+            "run_dir": str(self.run_dir),
+        }

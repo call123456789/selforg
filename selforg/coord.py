@@ -36,6 +36,8 @@ class Board:
 
     @staticmethod
     def _content(content=None, content_file=None) -> str:
+        if content is not None and content_file:
+            raise Conflict("provide exactly one of content or content_file, not both")
         if content_file:
             try:
                 return Path(content_file).read_text(encoding="utf-8")
