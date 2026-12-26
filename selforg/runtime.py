@@ -52,6 +52,8 @@ class Runner:
             "max_seconds": self.config.get("max_seconds", 1800),
             "max_tokens": self.config.get("max_tokens", 0),
             "max_decisions": self.config.get("max_decisions", 10000),
+            "subharness_retries": self.config.get("subharness_retries", 1),
+            "subharness_retry_delay": self.config.get("subharness_retry_delay", 2.0),
             "max_agents": self.config.get("max_agents", 8),
             "workers": self.config.get("workers", 1),
             "shared_workspace": self.config.get("shared_workspace", True),

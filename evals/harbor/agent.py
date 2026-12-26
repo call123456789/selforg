@@ -45,6 +45,8 @@ class SelforgAgent(BaseInstalledAgent):
         self.max_agents = int(kwargs.pop("max_agents", 4))
         self.max_tokens = int(kwargs.pop("max_tokens", 0) or 0)
         self.max_decisions = int(kwargs.pop("max_decisions", 10000))
+        self.subharness_retries = int(kwargs.pop("subharness_retries", 1))
+        self.subharness_retry_delay = float(kwargs.pop("subharness_retry_delay", 2.0))
         self.workspace_dir = kwargs.pop("workspace_dir", "/app")
         self.logs_root = kwargs.pop("logs_root", "/logs")
         self.subharness_options = kwargs.pop("subharness_options", {})
@@ -100,6 +102,8 @@ class SelforgAgent(BaseInstalledAgent):
                 "max_agents": self.max_agents,
                 "max_tokens": self.max_tokens,
                 "max_decisions": self.max_decisions,
+                "subharness_retries": self.subharness_retries,
+                "subharness_retry_delay": self.subharness_retry_delay,
                 "workspace_dir": self.workspace_dir,
                 "logs_root": self.logs_root,
                 "subharness_options": self.subharness_options,

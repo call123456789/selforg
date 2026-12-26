@@ -50,6 +50,8 @@ def build_bootstrap_spec(*, instruction: str, model_name: str | None, kwargs: di
         "max_agents": int(kwargs.get("max_agents", 4)),
         "max_tokens": int(kwargs.get("max_tokens", 0) or 0),
         "max_decisions": int(kwargs.get("max_decisions", 10000)),
+        "subharness_retries": int(kwargs.get("subharness_retries", 1)),
+        "subharness_retry_delay": float(kwargs.get("subharness_retry_delay", 2.0)),
         "subharness_options": as_dict(kwargs.get("subharness_options")),
         "backend_options": as_dict(kwargs.get("backend_options")),
         "extra_instructions": kwargs.get("extra_instructions") or "",

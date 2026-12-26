@@ -50,6 +50,8 @@ def main() -> None:
         "max_seconds": float(spec["max_seconds"]),
         "max_tokens": int(spec["max_tokens"]),
         "max_decisions": int(spec["max_decisions"]),
+        "subharness_retries": int(spec.get("subharness_retries", 1)),
+        "subharness_retry_delay": float(spec.get("subharness_retry_delay", 2.0)),
         "max_agents": max_agents,
         "shared_workspace": True,
         "workspace_dir": spec["workspace_dir"],

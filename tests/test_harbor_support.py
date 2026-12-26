@@ -37,6 +37,7 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(spec["subharness"], "codex")
         self.assertEqual(spec["model"], "m1")
         self.assertEqual(spec["workspace_dir"], "/app")
+        self.assertEqual(spec["subharness_retries"], 1)
         with self.assertRaises(ValueError):
             build_bootstrap_spec(instruction="x", model_name=None, kwargs={"organization": "bogus"})
 
