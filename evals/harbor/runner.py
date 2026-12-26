@@ -75,7 +75,8 @@ def build_job_config(*, paths: list[str] | None = None, datasets: list[str] | No
                      agents: list[dict[str, Any]], environment: str = "docker",
                      n_concurrent: int = 2, job_name: str, jobs_dir: str,
                      override_memory_mb: int | None = None,
-                     override_cpus: float | None = None) -> dict[str, Any]:
+                     override_cpus: float | None = None,
+                     verifier_env: dict[str, str] | None = None) -> dict[str, Any]:
     task_entries = [{"path": str(Path(p).resolve())} for p in (paths or [])]
     dataset_entries = []
     for d in datasets or []:
@@ -101,6 +102,8 @@ def build_job_config(*, paths: list[str] | None = None, datasets: list[str] | No
     }
     if override_cpus is not None:
         cfg["environment"]["override_cpus"] = override_cpus
+    if verifier_env:
+        cfg["verifier"] = {"env": dict(verifier_env)}
     return cfg
 
 
@@ -178,6 +181,7 @@ def main(argv=None) -> int:
     parser.add_argument("--cpus", type=float, default=None)
     parser.add_argument("--jobs-dir", default="runs/harbor")
     parser.add_argument("--job-name", default=None)
+    parser.add_argument("--verifier-env", action="append", default=[])
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--summarize", default=None)
     args, extra = parser.parse_known_args(argv)
@@ -193,12 +197,19 @@ def main(argv=None) -> int:
         parser.error("at least one --agent is required (or use --summarize <job_dir>)")
     models = args.model or [None]
     agents = [parse_agent_spec(a, m) for a in args.agent for m in models]
+    verifier_env = {}
+    for item in args.verifier_env:
+        if "=" not in item:
+            parser.error(f"--verifier-env expects KEY=VALUE, got {item!r}")
+        k, v = item.split("=", 1)
+        verifier_env[k] = v
     job_name = args.job_name or "selforg-exp"
     cfg = build_job_config(
         paths=args.task, datasets=args.dataset, agents=agents,
         environment=args.env, n_concurrent=args.n_concurrent,
         job_name=job_name, jobs_dir=args.jobs_dir,
         override_memory_mb=args.memory_mb, override_cpus=args.cpus,
+        verifier_env=verifier_env or None,
     )
     job_dir = Path(args.jobs_dir).resolve() / job_name
     job_dir.mkdir(parents=True, exist_ok=True)
