@@ -59,8 +59,8 @@ class MetaRunner:
         self.acceptance = config.get("acceptance", "")
         self.reason = "not_started"
         self.usage_by_agent: dict[str, dict[str, Any]] = {}
+        self.usage_cursor: dict[str, dict[str, float]] = {}
         self.cost_usd: float | None = None
-        self.last_cost_by_agent: dict[str, float] = {}
         self.started: set[str] = set()
         self.results: dict[str, Any] = {}
         self.agent_outcomes: dict[str, dict[str, Any]] = {}
@@ -165,16 +165,21 @@ class MetaRunner:
 
     def _handle_event(self, agent_id: str, ev: SubAgentEvent) -> None:
         if ev.kind == "usage":
+            cursor = self.usage_cursor.setdefault(agent_id, {"input_tokens": 0.0, "output_tokens": 0.0, "cost_usd": 0.0})
+            cur_in = float(ev.data.get("input_tokens", 0))
+            cur_out = float(ev.data.get("output_tokens", 0))
+            new_in = max(0, int(cur_in - cursor["input_tokens"]))
+            new_out = max(0, int(cur_out - cursor["output_tokens"]))
+            cursor["input_tokens"] = cur_in
+            cursor["output_tokens"] = cur_out
             if ev.data.get("cost_usd") is not None:
                 cur_c = float(ev.data["cost_usd"])
-                self.cost_usd = (self.cost_usd or 0.0) + max(0.0, cur_c - self.last_cost_by_agent.get(agent_id, 0.0))
-                self.last_cost_by_agent[agent_id] = cur_c
-            current = self.usage_by_agent.get(agent_id, {"input_tokens": 0, "output_tokens": 0})
-            new_in = max(0, int(ev.data.get("input_tokens", 0)) - current["input_tokens"])
-            new_out = max(0, int(ev.data.get("output_tokens", 0)) - current["output_tokens"])
+                self.cost_usd = (self.cost_usd or 0.0) + max(0.0, cur_c - cursor["cost_usd"])
+                cursor["cost_usd"] = cur_c
+            totals = self.usage_by_agent.get(agent_id, {"input_tokens": 0, "output_tokens": 0})
             self.usage_by_agent[agent_id] = {
-                "input_tokens": int(ev.data.get("input_tokens", 0)),
-                "output_tokens": int(ev.data.get("output_tokens", 0)),
+                "input_tokens": totals["input_tokens"] + new_in,
+                "output_tokens": totals["output_tokens"] + new_out,
             }
             if new_in or new_out:
                 self.backend.record_usage(agent_id, {"input_tokens": new_in, "output_tokens": new_out})
@@ -229,6 +234,7 @@ class MetaRunner:
         async def runner():
             nonlocal_result = None
             for attempt in range(1, max_attempts + 1):
+                self.usage_cursor[agent_id] = {"input_tokens": 0.0, "output_tokens": 0.0, "cost_usd": 0.0}
                 attempt_no[0] = attempt
                 cur_spec = spec if attempt == 1 else replace(
                     spec, session_id=None,
@@ -246,7 +252,8 @@ class MetaRunner:
                     self.backend.log(agent_id, "subharness_exit", {
                         "attempt": attempt, "status": result.status, "exit_code": result.exit_code,
                         "error": (result.error or "")[:500],
-                        "stderr_tail": (result.stderr_tail or "")[-1500:],
+                        "stderr_head": (result.stderr_tail or "")[:800],
+                        "stderr_tail": (result.stderr_tail or "")[-3000:],
                     })
                     if result.status != "error" or attempt == max_attempts or time.monotonic() >= deadline:
                         self.backend.agent_state(agent_id, "done" if result.status == "completed" else "error",

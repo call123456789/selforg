@@ -71,7 +71,9 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         async def script(h, spec, on_event):
             calls.append(spec.prompt)
             if len(calls) == 1:
+                on_event(usage_ev(1000, 50, 0.01))
                 return SubAgentResult(status="error", exit_code=1, stderr_tail="temporary disconnect")
+            on_event(usage_ev(2000, 80, 0.02))
             return SubAgentResult(status="completed", exit_code=0, final_text="recovered")
 
         backend = InMemoryStateBackend()
@@ -84,6 +86,9 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary["status"], "completed")
         self.assertEqual(len(calls), 2)
         self.assertIn("Recovery notice", calls[1])
+        self.assertEqual(summary["usage"]["input_tokens"], 3000)
+        self.assertEqual(summary["usage"]["output_tokens"], 130)
+        self.assertAlmostEqual(summary["cost_usd"], 0.03)
 
     async def test_single_crash_is_not_labeled_completed_and_logs_stderr(self):
         async def script(h, spec, on_event):
