@@ -48,7 +48,7 @@ signatures, module paths and docstrings as the interface contract between peers.
 Every command in this runbook uses:
 
 ```bash
-python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT"
+python3 -m selforg.coord_cli --root "$SELFORG_ROOT" --agent "$SELFORG_AGENT_ID"
 ```
 
 ## Step -1 - Preflight (required)
@@ -56,7 +56,7 @@ python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGEN
 Run:
 
 ```bash
-python /opt/selforg/selforg_agent_cli.py --root /runstate --agent "$SELFORG_AGENT" preflight --mode hybrid --lease-seconds 7200
+python3 -m selforg.coord_cli --root "$SELFORG_ROOT" --agent "$SELFORG_AGENT_ID" preflight --mode hybrid --lease-seconds 7200
 ```
 
 This returns the skill text and claims a ready task. Read the returned skill before acting.
