@@ -6,6 +6,8 @@ injected StateBackend.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import asyncio
 import os
 from pathlib import Path
@@ -221,28 +223,49 @@ class MetaRunner:
         self.backend.agent_state(agent_id, "running")
         self.started.add(agent_id)
 
+        max_attempts = 1 + max(0, int(self.config.get("subharness_retries", 1)))
+        attempt_no = [0]
+
         async def runner():
-            try:
-                result = await harness.run(spec, on_event=lambda ev: self._handle_event(agent_id, ev))
-                self.results[agent_id] = result
-                self.agent_outcomes[agent_id] = {"status": result.status, "exit_code": result.exit_code,
-                                                "error": (result.error or "")[:300]}
-                self.backend.log(agent_id, "subharness_exit", {
-                    "status": result.status, "exit_code": result.exit_code,
-                    "error": (result.error or "")[:500],
-                    "stderr_tail": (result.stderr_tail or "")[-1500:],
-                })
-                self.backend.agent_state(agent_id, "done" if result.status == "completed" else "error",
-                                         None if result.status == "completed" else (result.error or result.status))
-            except asyncio.CancelledError:
-                self.agent_outcomes[agent_id] = {"status": "cancelled"}
-                self.backend.agent_state(agent_id, "cancelled")
-                raise
-            except Exception as exc:
-                self.results[agent_id] = exc
-                self.agent_outcomes[agent_id] = {"status": "exception", "error": str(exc)[:300]}
-                self.backend.agent_state(agent_id, "error", str(exc)[:500])
-                self.backend.log(agent_id, "subharness_exception", {"error": str(exc)[:500]})
+            nonlocal_result = None
+            for attempt in range(1, max_attempts + 1):
+                attempt_no[0] = attempt
+                cur_spec = spec if attempt == 1 else replace(
+                    spec, session_id=None,
+                    prompt=spec.prompt + (
+                        "\n\n[Recovery notice: your previous process exited with an error before finishing. "
+                        "Files already written are still in your workspace/board; inspect current state first "
+                        "and continue from there instead of restarting from scratch.]"
+                    ),
+                )
+                try:
+                    result = await harness.run(cur_spec, on_event=lambda ev: self._handle_event(agent_id, ev))
+                    self.results[agent_id] = result
+                    self.agent_outcomes[agent_id] = {"status": result.status, "exit_code": result.exit_code,
+                                                    "attempts": attempt, "error": (result.error or "")[:300]}
+                    self.backend.log(agent_id, "subharness_exit", {
+                        "attempt": attempt, "status": result.status, "exit_code": result.exit_code,
+                        "error": (result.error or "")[:500],
+                        "stderr_tail": (result.stderr_tail or "")[-1500:],
+                    })
+                    if result.status != "error" or attempt == max_attempts or time.monotonic() >= deadline:
+                        self.backend.agent_state(agent_id, "done" if result.status == "completed" else "error",
+                                                 None if result.status == "completed" else (result.error or result.status))
+                        return
+                    self.backend.log(agent_id, "subharness_retry", {
+                        "attempt": attempt, "error": (result.error or "")[:300], "stderr_tail": (result.stderr_tail or "")[-1000:],
+                    })
+                    await asyncio.sleep(min(float(self.config.get("subharness_retry_delay", 2.0)), max(0.0, deadline - time.monotonic())))
+                except asyncio.CancelledError:
+                    self.agent_outcomes[agent_id] = {"status": "cancelled", "attempts": attempt}
+                    self.backend.agent_state(agent_id, "cancelled")
+                    raise
+                except Exception as exc:
+                    self.results[agent_id] = exc
+                    self.agent_outcomes[agent_id] = {"status": "exception", "attempts": attempt, "error": str(exc)[:300]}
+                    self.backend.agent_state(agent_id, "error", str(exc)[:500])
+                    self.backend.log(agent_id, "subharness_exception", {"error": str(exc)[:500]})
+                    return
 
         self.tasks[agent_id] = asyncio.create_task(runner(), name=f"subharness-{agent_id}")
 

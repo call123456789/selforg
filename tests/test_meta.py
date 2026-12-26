@@ -65,6 +65,26 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls[0].mcp_servers, {})
         self.assertIn("Single native agent", calls[0].prompt)
 
+    async def test_single_transient_crash_is_retried_and_recovers(self):
+        calls = []
+
+        async def script(h, spec, on_event):
+            calls.append(spec.prompt)
+            if len(calls) == 1:
+                return SubAgentResult(status="error", exit_code=1, stderr_tail="temporary disconnect")
+            return SubAgentResult(status="completed", exit_code=0, final_text="recovered")
+
+        backend = InMemoryStateBackend()
+        runner = MetaRunner(self.base / "retry-ok", backend, {
+            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake",
+            "max_seconds": 10, "subharness_retries": 1, "subharness_retry_delay": 0,
+        }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
+        summary = await runner.run()
+        self.assertEqual(summary["reason"], "completed")
+        self.assertEqual(summary["status"], "completed")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("Recovery notice", calls[1])
+
     async def test_single_crash_is_not_labeled_completed_and_logs_stderr(self):
         async def script(h, spec, on_event):
             return SubAgentResult(status="error", exit_code=1, final_text="", stderr_tail="Traceback: fatal socket error")
@@ -72,7 +92,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         backend = InMemoryStateBackend()
         run_dir = self.base / "single-crash"
         runner = MetaRunner(run_dir, backend, {
-            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5,
+            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5, "subharness_retries": 0,
         }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
         summary = await runner.run()
         self.assertEqual(summary["reason"], "subharness_error")
@@ -89,7 +109,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         store_backend = SQLiteStateBackend(run_dir)
         store_backend.initialize("g", "a", max_agents=1, organization="single")
         runner = MetaRunner(run_dir, store_backend, {
-            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5,
+            "goal": "g", "acceptance": "a", "organization": "single", "subharness": "fake", "max_seconds": 5, "subharness_retries": 0,
         }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
         summary = await runner.run()
         self.assertEqual(summary["reason"], "subharness_error")
