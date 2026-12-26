@@ -56,7 +56,9 @@ class MetaRunner:
         self.goal_text = config.get("goal")
         self.acceptance = config.get("acceptance", "")
         self.reason = "not_started"
-        self.usage_by_agent: dict[str, dict[str, int]] = {}
+        self.usage_by_agent: dict[str, dict[str, Any]] = {}
+        self.cost_usd: float | None = None
+        self.last_cost_by_agent: dict[str, float] = {}
         self.started: set[str] = set()
         self.results: dict[str, Any] = {}
         self.tasks: dict[str, asyncio.Task] = {}
@@ -160,6 +162,10 @@ class MetaRunner:
 
     def _handle_event(self, agent_id: str, ev: SubAgentEvent) -> None:
         if ev.kind == "usage":
+            if ev.data.get("cost_usd") is not None:
+                cur_c = float(ev.data["cost_usd"])
+                self.cost_usd = (self.cost_usd or 0.0) + max(0.0, cur_c - self.last_cost_by_agent.get(agent_id, 0.0))
+                self.last_cost_by_agent[agent_id] = cur_c
             current = self.usage_by_agent.get(agent_id, {"input_tokens": 0, "output_tokens": 0})
             new_in = max(0, int(ev.data.get("input_tokens", 0)) - current["input_tokens"])
             new_out = max(0, int(ev.data.get("output_tokens", 0)) - current["output_tokens"])
@@ -302,6 +308,7 @@ class MetaRunner:
             "reason": self.reason,
             "elapsed_seconds": round(time.monotonic() - started_at, 3),
             "usage": totals,
+            "cost_usd": round(self.cost_usd, 6) if self.cost_usd is not None else None,
             "agents_started": len(self.started),
             "run_dir": str(self.run_dir),
         }

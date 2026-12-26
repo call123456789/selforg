@@ -84,6 +84,19 @@ def main() -> None:
                         ignore=shutil.ignore_patterns(".selforg-subharness", ".git"))
     summary["published_submitted"] = published_submitted
     (agent_log_dir / "selforg_result.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    persist_dir = agent_log_dir / "selforg"
+    persist_dir.mkdir(parents=True, exist_ok=True)
+    for traj in run_dir.glob("subharness-*.jsonl"):
+        try:
+            shutil.copy2(traj, persist_dir / traj.name)
+        except OSError:
+            pass
+    for fname in ("status.json", "events.jsonl"):
+        if (run_dir / fname).is_file():
+            try:
+                shutil.copy2(run_dir / fname, persist_dir / fname)
+            except OSError:
+                pass
     (run_dir / "selforg_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False))
 

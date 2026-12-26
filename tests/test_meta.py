@@ -30,8 +30,8 @@ def ok_result(spec, text="done"):
     return SubAgentResult(status="completed", exit_code=0, final_text=text, session_id=f"s-{spec.agent_id}")
 
 
-def usage_ev(inp, out):
-    return SubAgentEvent("usage", {"input_tokens": inp, "output_tokens": out})
+def usage_ev(inp, out, cost=None):
+    return SubAgentEvent("usage", {"input_tokens": inp, "output_tokens": out, "cost_usd": cost})
 
 
 class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
@@ -87,7 +87,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
                             b.submit(t["id"], c["lease"], "integrated", summary="integrated done")
                     b.goal_submit(content="final integrated answer", summary="all done",
                                   evidence=["shard A done"])
-                    on_event(usage_ev(50, 10))
+                    on_event(usage_ev(50, 10, 0.05))
                     return ok_result(spec, "goal delivered")
                 spawned.append((spec.agent_id, spec.prompt, spec.mcp_servers))
                 snap = b.list_tasks()
@@ -113,6 +113,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(spawned[0][2], {})
             self.assertTrue((run_dir / "submitted" / "READY").is_file())
             self.assertTrue((run_dir / "submitted" / "work" / "shared").is_dir())
+            self.assertAlmostEqual(summary["cost_usd"], 0.05)
 
     async def test_unfinished_agents_do_not_produce_fake_snapshot(self):
         async def script(h, spec, on_event):
