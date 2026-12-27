@@ -45,13 +45,14 @@ def build_task(name: str, source_dir: Path, output_dir: Path, *,
         _copy_clean(repo_src, repo_dst)
         _copy_clean(repo_src / "tests", task_dir / "tests" / "pristine" / pname / "tests")
 
-    lines = [f"FROM {BASE_IMAGE}", "WORKDIR /app"]
+    lines = [f"FROM {BASE_IMAGE}", "RUN useradd -m -u 1000 agent", "WORKDIR /app"]
     for pkg in packages:
         pname = pkg["name"]
         if pkg["dir"] == ".":
             lines.append(f"COPY repo/{pname}/ /app/")
         else:
             lines.append(f"COPY repo/{pname}/ /app/{pkg['dir']}/")
+    lines.append("RUN chown -R agent:agent /app")
     lines.append("")
     (task_dir / "environment" / "Dockerfile").write_text("\n".join(lines), encoding="utf-8")
 
@@ -119,6 +120,7 @@ memory_mb = {memory_mb}
 build_timeout_sec = 600.0
 
 [agent]
+user = "agent"
 timeout_sec = {max_seconds + 240}
 
 [verifier]
