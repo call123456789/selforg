@@ -274,3 +274,32 @@ class RawDeltaFilterTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("message_update", saved)
             self.assertIn("message_end", saved)
             self.assertLess(len(saved), 2000)
+
+
+
+class ClaudeNoiseFilterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_thinking_tokens_events_filtered_and_not_session_spam(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / "claude_noise.py"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "sys.stdin.read()\n"
+                "print(json.dumps({'type':'system','subtype':'init','session_id':'s1'}), flush=True)\n"
+                "for i in range(100):\n"
+                "    print(json.dumps({'type':'system','subtype':'thinking_tokens','estimated_tokens':i,'session_id':'s1'}), flush=True)\n"
+                "print(json.dumps({'type':'result','subtype':'success','is_error':False,'result':'ok','usage':{'input_tokens':10,'output_tokens':5}}), flush=True)\n",
+                encoding="utf-8",
+            )
+            fake.chmod(0o755)
+            events = []
+            h = ClaudeCodeSubHarness(executable=str(fake))
+            log_path = root / "traj.jsonl"
+            res = await h.run(SubAgentSpec(agent_id="a1", prompt="go", workspace=root, log_path=log_path), on_event=events.append)
+            self.assertEqual(res.status, "completed")
+            self.assertEqual(res.session_id, "s1")
+            self.assertEqual(res.input_tokens, 10)
+            saved = log_path.read_text(encoding="utf-8")
+            self.assertNotIn("thinking_tokens", saved)
+            self.assertEqual(sum(1 for e in events if e.kind == "session"), 1)

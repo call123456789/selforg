@@ -36,12 +36,19 @@ class ClaudeCodeSubHarness(SubHarness):
             argv += ["--resume", spec.session_id]
         return argv + self.extra_args
 
+    def skip_raw_line(self, line: str) -> bool:
+        return super().skip_raw_line(line) or (
+            '"subtype":"thinking_tokens"' in line or '"subtype": "thinking_tokens"' in line
+        )
+
     def handle_event(self, obj: dict[str, Any], state: dict[str, Any]) -> list[SubAgentEvent]:
         kind = obj.get("type")
         if kind == "system":
             sid = obj.get("session_id")
             if sid:
                 state["session_id"] = sid
+            if obj.get("subtype") not in (None, "init"):
+                return []
             return [SubAgentEvent("session", {"session_id": state["session_id"]})]
         if kind == "assistant":
             msg = obj.get("message") or {}
