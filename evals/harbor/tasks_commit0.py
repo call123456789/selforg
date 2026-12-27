@@ -26,7 +26,8 @@ def _copy_clean(src: Path, dst: Path) -> None:
 
 
 def build_task(name: str, source_dir: Path, output_dir: Path, *,
-               max_seconds: int = 1800, cpus: int = 2, memory_mb: int = 3072) -> Path:
+               max_seconds: int = 1800, cpus: int = 2, memory_mb: int = 3072,
+               base_image: str = BASE_IMAGE) -> Path:
     if name not in TASK_PACKAGES:
         raise ValueError(f"unknown Commit0 task {name!r}; expected {list(TASK_PACKAGES)}")
     task_dir = output_dir / f"commit0-{name}"
@@ -45,7 +46,7 @@ def build_task(name: str, source_dir: Path, output_dir: Path, *,
         _copy_clean(repo_src, repo_dst)
         _copy_clean(repo_src / "tests", task_dir / "tests" / "pristine" / pname / "tests")
 
-    lines = [f"FROM {BASE_IMAGE}", "RUN useradd -m -u 1000 agent", "WORKDIR /app"]
+    lines = [f"FROM {base_image}", "RUN useradd -m -u 1000 agent", "WORKDIR /app"]
     for pkg in packages:
         pname = pkg["name"]
         if pkg["dir"] == ".":
@@ -57,7 +58,7 @@ def build_task(name: str, source_dir: Path, output_dir: Path, *,
     (task_dir / "environment" / "Dockerfile").write_text("\n".join(lines), encoding="utf-8")
 
     (task_dir / "tests" / "Dockerfile").write_text(
-        f"FROM {BASE_IMAGE}\n"
+        f"FROM {base_image}\n"
         "WORKDIR /app\n"
         "COPY . /tests/\n"
         "RUN chmod +x /tests/test.sh\n",
@@ -145,9 +146,11 @@ def main(argv=None) -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--names", default="")
     parser.add_argument("--max-seconds", type=int, default=1800)
+    parser.add_argument("--base-image", default=BASE_IMAGE)
     args = parser.parse_args(argv)
     names = [x for x in args.names.split(",") if x] or None
-    paths = build_all(args.source_dir, args.output_dir, names, max_seconds=args.max_seconds)
+    paths = build_all(args.source_dir, args.output_dir, names, max_seconds=args.max_seconds,
+                      base_image=args.base_image)
     for p in paths:
         print(p)
     return 0

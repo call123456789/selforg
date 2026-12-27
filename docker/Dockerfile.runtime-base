@@ -1,0 +1,38 @@
+# Shared runtime base image with preinstalled inner harness CLIs (Pi, Claude Code)
+# and common test dependencies, so Harbor trials need no npm/apt install at runtime.
+#
+# Default mirrors are China-friendly; overseas builds can override ARGs to official endpoints:
+#   --build-arg NODE_DIST_BASE=https://nodejs.org/dist/v22.14.0
+#   --build-arg NPM_REGISTRY=https://registry.npmjs.org
+#   --build-arg PIP_INDEX_URL=https://pypi.org/simple
+FROM python:3.12-slim
+
+ARG NODE_DIST_BASE=https://cdn.npmmirror.com/binaries/node/v22.14.0
+ARG NODE_VERSION=22.14.0
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG PIP_INDEX_URL=https://mirrors.pku.edu.cn/pypi/simple
+ARG PI_VERSION=0.73.1
+ARG CLAUDE_VERSION=2.1.358
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -e; \
+    ARCH=$(uname -m); case "$ARCH" in x86_64) NA=x64;; aarch64) NA=arm64;; *) echo "unsupported arch $ARCH" >&2; exit 1;; esac; \
+    URL="${NODE_DIST_BASE%/}/node-v${NODE_VERSION}-linux-${NA}.tar.gz"; \
+    echo "Downloading Node from $URL"; \
+    curl -fsSL "$URL" | tar -xz -C /usr/local --strip-components=1
+
+RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" \
+    pytest werkzeug jinja2 itsdangerous click blinker python-dotenv asgiref
+
+RUN npm install -g --registry="${NPM_REGISTRY}" \
+    "@mariozechner/pi-coding-agent@${PI_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_VERSION}" \
+    && npm cache clean --force
+
+ENV PI_SKIP_VERSION_CHECK=1 \
+    DISABLE_TELEMETRY=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
