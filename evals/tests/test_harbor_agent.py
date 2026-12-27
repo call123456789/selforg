@@ -128,6 +128,8 @@ class InstallBranchTests(unittest.IsolatedAsyncioTestCase):
                 node_cmds = [c for c in cmds if "npmmirror.com/binaries/node" in c]
                 self.assertTrue(node_cmds, f"no node bootstrap command for {sub}: {cmds}")
                 self.assertIn("${NA}", node_cmds[0])
+                self.assertIn("mirrors.pku.edu.cn", node_cmds[0])
+                self.assertNotIn("install -y npm", node_cmds[0])
                 for c in cmds:
                     chk = sp.run(["bash", "-n"], input=c, text=True, capture_output=True)
                     self.assertEqual(chk.returncode, 0, f"bash syntax error for {c}:\n{chk.stderr}")

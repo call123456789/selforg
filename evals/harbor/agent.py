@@ -76,14 +76,18 @@ class SelforgAgent(BaseInstalledAgent):
         if self.install_subharness and self.subharness in _CLI_INSTALL and not self.subharness_executable:
             bin_name, _ = _CLI_INSTALL[self.subharness]
             node_bootstrap = (
-                'if ! command -v node >/dev/null 2>&1 || [ "$(node -v 2>/dev/null | sed "s/v//; s/\\..*//")" -lt 20 ] 2>/dev/null; then '
+                "set -eo pipefail; "
+                "if ! command -v python3 >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then "
+                "sed -i 's|archive.ubuntu.com|mirrors.pku.edu.cn|g; s|security.ubuntu.com|mirrors.pku.edu.cn|g; "
+                "s|ports.ubuntu.com|mirrors.pku.edu.cn|g; s|deb.debian.org|mirrors.pku.edu.cn|g; s|security.debian.org|mirrors.pku.edu.cn|g' "
+                "/etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true; "
+                "apt-get update -qq -o Acquire::http::Timeout=15 && "
+                "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 curl ca-certificates >/dev/null; fi; "
+                "if ! command -v node >/dev/null 2>&1 || [ \"$(node -v 2>/dev/null | sed 's/v//; s/\\..*//')\" -lt 20 ] 2>/dev/null; then "
                 "ARCH=$(uname -m); case $ARCH in x86_64) NA=x64;; aarch64) NA=arm64;; *) NA=$ARCH;; esac; "
-                f"URL=https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-${{NA}}.tar.gz; "
-                'if command -v curl >/dev/null 2>&1; then curl -fsSL "$URL" -o /tmp/node.tar.gz; '
-                'else python3 -c "import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$URL" /tmp/node.tar.gz; fi; '
-                "tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 && rm -f /tmp/node.tar.gz; fi; "
-                "command -v npm >/dev/null 2>&1 || (apt-get update && apt-get install -y npm); "
-                "hash -r; node --version"
+                "curl -fsSL \"https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-${NA}.tar.gz\" "
+                "| tar -xz -C /usr/local --strip-components=1; fi; "
+                "hash -r; command -v npm >/dev/null && node --version && python3 --version"
             )
             await self.exec_as_root(environment, command=node_bootstrap, timeout_sec=300)
             if self.subharness in ("claude", "claude-code"):

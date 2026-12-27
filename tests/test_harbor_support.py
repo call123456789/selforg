@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from evals.harbor.runner import (
+    default_uv_mirror_env,
     build_job_config,
     main as runner_main,
     parse_agent_spec,
@@ -51,6 +52,11 @@ class SpecTests(unittest.TestCase):
 
 
 class RunnerHelperTests(unittest.TestCase):
+    def test_uv_mirror_env_urls(self):
+        env = default_uv_mirror_env()
+        self.assertIn("gh-proxy.com", env["UV_INSTALLER_GITHUB_BASE_URL"])
+        self.assertIn("python-build-standalone", env["UV_PYTHON_INSTALL_MIRROR"])
+        self.assertIn("pku.edu.cn", env["UV_DEFAULT_INDEX"])
     def test_parse_agent_spec_kwargs_and_nesting(self):
         a = parse_agent_spec('selforg:organization=hybrid,max_seconds=120,subharness_options={"bypass_sandbox":true,"tag":"a,b"}', model="m-x")
         self.assertEqual(a["import_path"], "evals.harbor.agent:SelforgAgent")

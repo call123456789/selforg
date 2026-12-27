@@ -25,6 +25,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SELFORG_IMPORT_PATH = "evals.harbor.agent:SelforgAgent"
 
 
+def default_uv_mirror_env() -> dict[str, str]:
+    return {
+        "UV_INSTALLER_GITHUB_BASE_URL": "https://gh-proxy.com/https://github.com",
+        "UV_PYTHON_INSTALL_MIRROR": "https://gh-proxy.com/https://github.com/astral-sh/python-build-standalone/releases/download",
+        "UV_DEFAULT_INDEX": "https://mirrors.pku.edu.cn/pypi/simple",
+        "PIP_INDEX_URL": "https://mirrors.pku.edu.cn/pypi/simple",
+    }
+
+
 def split_kv_pairs(raw: str) -> list[str]:
     parts, buf, depth = [], [], 0
     for ch in raw:
