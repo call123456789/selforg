@@ -326,6 +326,11 @@ class MetaRunner:
             await asyncio.wait(pending, timeout=min(0.5, max(0.05, deadline - time.monotonic())),
                                return_when=asyncio.FIRST_COMPLETED)
 
+        grace_sec = float(self.config.get("shutdown_grace_seconds", 8.0))
+        if self.reason == "completed" and grace_sec > 0:
+            pending_at_end = [t for t in self.tasks.values() if not t.done()]
+            if pending_at_end:
+                await asyncio.wait(pending_at_end, timeout=grace_sec)
         for task in self.tasks.values():
             if not task.done():
                 task.cancel()

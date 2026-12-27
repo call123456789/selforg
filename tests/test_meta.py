@@ -176,6 +176,29 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((run_dir / "submitted" / "work" / "shared").is_dir())
             self.assertAlmostEqual(summary["cost_usd"], 0.05)
 
+    async def test_shutdown_grace_lets_agent_emit_final_usage_after_goal_done(self):
+        async def script(h, spec, on_event):
+            b = Board(self._current_backend, spec.agent_id)
+            # Close initial task and submit goal to set goal status done.
+            for t in b.list_tasks()["tasks"]:
+                c = b.claim(t["id"])
+                b.submit(t["id"], c["lease"], "body", summary="ok")
+            b.goal_submit(content="goal done", summary="delivered")
+            # Simulate the brief post-tool summary generation before final usage event arrives.
+            await asyncio.sleep(0.25)
+            on_event(usage_ev(120, 30, 0.02))
+            return ok_result(spec)
+
+        self._current_backend = InMemoryStateBackend()
+        runner = MetaRunner(self.base / "grace", self._current_backend, {
+            "goal": "g", "acceptance": "a", "organization": "hybrid", "subharness": "fake",
+            "max_seconds": 10, "shutdown_grace_seconds": 2.0, "subharness_retries": 0,
+        }, subharness_factory=lambda kind: FakeHarness(script, kind="fake"))
+        summary = await runner.run()
+        self.assertEqual(summary["reason"], "completed")
+        self.assertEqual(summary["agent_results"]["agent-1"]["status"], "completed")
+        self.assertEqual(summary["usage"]["input_tokens"], 120)
+
     async def test_unfinished_agents_do_not_produce_fake_snapshot(self):
         async def script(h, spec, on_event):
             return ok_result(spec, "exited early without goal submit")
