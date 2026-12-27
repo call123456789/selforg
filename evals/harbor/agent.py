@@ -76,9 +76,9 @@ class SelforgAgent(BaseInstalledAgent):
         if self.install_subharness and self.subharness in _CLI_INSTALL and not self.subharness_executable:
             bin_name, _ = _CLI_INSTALL[self.subharness]
             node_bootstrap = (
-                'if ! command -v node >/dev/null 2>&1 || [ "$(node -v 2>/dev/null | sed "s/v//; s/\..*//")" -lt 20 ] 2>/dev/null; then '
+                'if ! command -v node >/dev/null 2>&1 || [ "$(node -v 2>/dev/null | sed "s/v//; s/\\..*//")" -lt 20 ] 2>/dev/null; then '
                 "ARCH=$(uname -m); case $ARCH in x86_64) NA=x64;; aarch64) NA=arm64;; *) NA=$ARCH;; esac; "
-                f"URL=https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-${NA}.tar.gz; "
+                f"URL=https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-${{NA}}.tar.gz; "
                 'if command -v curl >/dev/null 2>&1; then curl -fsSL "$URL" -o /tmp/node.tar.gz; '
                 'else python3 -c "import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$URL" /tmp/node.tar.gz; fi; '
                 "tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 && rm -f /tmp/node.tar.gz; fi; "

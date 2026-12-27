@@ -112,6 +112,35 @@ class SelforgAgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ctx.metadata["selforg_agents_started"], 2)
 
 
+class InstallBranchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_install_subharness_true_generates_valid_bash(self):
+        import subprocess as sp
+        for sub in ("pi", "claude"):
+            with tempfile.TemporaryDirectory() as tmp:
+                agent = SelforgAgent(
+                    logs_dir=Path(tmp), subharness=sub, install_subharness=True,
+                    model="deepseek-flash" if sub == "pi" else "deepseek-flash",
+                    subharness_options={"skip_permissions": True},
+                )
+                env = FakeEnvironment()
+                await agent.install(env)
+                cmds = [c[0] for c in env.exec_calls]
+                node_cmds = [c for c in cmds if "npmmirror.com/binaries/node" in c]
+                self.assertTrue(node_cmds, f"no node bootstrap command for {sub}: {cmds}")
+                self.assertIn("${NA}", node_cmds[0])
+                for c in cmds:
+                    chk = sp.run(["bash", "-n"], input=c, text=True, capture_output=True)
+                    self.assertEqual(chk.returncode, 0, f"bash syntax error for {c}:\n{chk.stderr}")
+                if sub == "pi":
+                    self.assertTrue(any(u[2].endswith("models.json") for u in env.uploads))
+                    agent.logs_dir.mkdir(parents=True, exist_ok=True)
+                    ctx = AgentContext()
+                    await agent.run("solve task", env, ctx)
+                    exec_envs = [e for _, e in env.exec_calls if e and "PI_CODING_AGENT_DIR" in e]
+                    self.assertTrue(exec_envs)
+                    self.assertEqual(exec_envs[-1].get("IS_SANDBOX") if sub == "claude" else "1", "1")
+
+
 class HarborDockerSelforgE2ETests(unittest.TestCase):
     def _write_task(self, base: Path, fake_code: str) -> Path:
         task = base / "task"
