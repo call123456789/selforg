@@ -15,7 +15,7 @@ from evals.harbor.runner import (
     parse_agent_spec,
     summarize_job,
 )
-from evals.harbor.spec import as_bool, as_dict, build_bootstrap_spec
+from evals.harbor.spec import as_bool, as_dict, build_bootstrap_spec, normalize_subharness_model, pi_deepseek_models_json
 from selforg.meta import MetaRunner
 from selforg.state_port import InMemoryStateBackend
 
@@ -23,6 +23,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class SpecTests(unittest.TestCase):
+    def test_pi_deepseek_models_config_and_normalize(self):
+        cfg = pi_deepseek_models_json("deepseek-flash")
+        prov = cfg["providers"]["deepseek"]
+        self.assertEqual(prov["apiKey"], "DEEPSEEK_API_KEY")
+        self.assertEqual(prov["models"][0]["id"], "deepseek-flash")
+        self.assertEqual(prov["models"][0]["thinkingLevelMap"]["xhigh"], "max")
+        self.assertEqual(normalize_subharness_model("pi", "deepseek-flash"), "deepseek/deepseek-flash")
+        self.assertEqual(normalize_subharness_model("claude", "deepseek-flash"), "deepseek-flash")
     def test_bool_and_dict_helpers(self):
         self.assertTrue(as_bool("true"))
         self.assertFalse(as_bool("false"))

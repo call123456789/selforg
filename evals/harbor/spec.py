@@ -56,3 +56,36 @@ def build_bootstrap_spec(*, instruction: str, model_name: str | None, kwargs: di
         "backend_options": as_dict(kwargs.get("backend_options")),
         "extra_instructions": kwargs.get("extra_instructions") or "",
     }
+
+
+def pi_deepseek_models_json(model_id: str = "deepseek-flash") -> dict:
+    return {
+        "providers": {
+            "deepseek": {
+                "baseUrl": "https://api.deepseek.com/v1",
+                "api": "openai-completions",
+                "apiKey": "DEEPSEEK_API_KEY",
+                "models": [
+                    {
+                        "id": model_id,
+                        "name": model_id,
+                        "reasoning": True,
+                        "input": ["text"],
+                        "contextWindow": 1048576,
+                        "maxTokens": 65536,
+                        "thinkingLevelMap": {
+                            "minimal": "low", "low": "low", "medium": "high",
+                            "high": "high", "xhigh": "max",
+                        },
+                        "cost": {"input": 0.3, "output": 1.1, "cacheRead": 0.03, "cacheWrite": 0},
+                    }
+                ],
+            }
+        }
+    }
+
+
+def normalize_subharness_model(subharness: str, model: str) -> str:
+    if subharness == "pi" and model in {"deepseek-flash", "deepseek"}:
+        return f"deepseek/{model}" if model == "deepseek-flash" else "deepseek/deepseek-flash"
+    return model

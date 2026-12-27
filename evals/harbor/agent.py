@@ -15,7 +15,7 @@ from typing import Any
 from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.models.agent.context import AgentContext
 
-from .spec import as_bool, build_bootstrap_spec
+from .spec import as_bool, as_dict, build_bootstrap_spec, normalize_subharness_model, pi_deepseek_models_json
 
 REMOTE_SRC = "/opt/selforg-meta"
 
@@ -55,6 +55,7 @@ class SelforgAgent(BaseInstalledAgent):
         self.thinking = kwargs.pop("thinking", "off")
         self.extra_instructions = kwargs.pop("extra_instructions", "")
         self.custom_model = kwargs.pop("model", None)
+        self._pi_config_dir = ""
         super().__init__(logs_dir, *args, **kwargs)
 
     @staticmethod
@@ -73,26 +74,59 @@ class SelforgAgent(BaseInstalledAgent):
         await self.exec_as_root(environment, command=f"chmod -R a+rX {REMOTE_SRC}")
 
         if self.install_subharness and self.subharness in _CLI_INSTALL and not self.subharness_executable:
-            bin_name, npm_cmd = _CLI_INSTALL[self.subharness]
-            if npm_cmd:
-                await self.exec_as_root(
-                    environment,
-                    command=f"command -v {bin_name} || (command -v npm || (apt-get update && apt-get install -y nodejs npm)); "
-                            f"command -v {bin_name} || {npm_cmd}",
-                    timeout_sec=600,
-                )
+            bin_name, _ = _CLI_INSTALL[self.subharness]
+            node_bootstrap = (
+                'if ! command -v node >/dev/null 2>&1 || [ "$(node -v 2>/dev/null | sed "s/v//; s/\..*//")" -lt 20 ] 2>/dev/null; then '
+                "ARCH=$(uname -m); case $ARCH in x86_64) NA=x64;; aarch64) NA=arm64;; *) NA=$ARCH;; esac; "
+                f"URL=https://cdn.npmmirror.com/binaries/node/v22.14.0/node-v22.14.0-linux-${NA}.tar.gz; "
+                'if command -v curl >/dev/null 2>&1; then curl -fsSL "$URL" -o /tmp/node.tar.gz; '
+                'else python3 -c "import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$URL" /tmp/node.tar.gz; fi; '
+                "tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 && rm -f /tmp/node.tar.gz; fi; "
+                "command -v npm >/dev/null 2>&1 || (apt-get update && apt-get install -y npm); "
+                "hash -r; node --version"
+            )
+            await self.exec_as_root(environment, command=node_bootstrap, timeout_sec=300)
+            if self.subharness in ("claude", "claude-code"):
+                pkg = "@anthropic-ai/claude-code"
+            elif self.subharness == "pi":
+                pkg = "@mariozechner/pi-coding-agent@0.73.1"
+            elif self.subharness == "codex":
+                pkg = "@openai/codex"
             else:
-                await self.exec_as_agent(
-                    environment,
-                    command='export PATH="$HOME/.local/bin:$PATH"; command -v claude || '
-                            "curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash",
-                    timeout_sec=600,
-                )
+                pkg = "@moonshot-ai/kimi-code"
+            install_cmd = (
+                "command -v " + bin_name + " >/dev/null 2>&1 || "
+                f"npm install -g --registry=https://registry.npmmirror.com {pkg} && npm cache clean --force"
+            )
+            await self.exec_as_root(environment, command=install_cmd, timeout_sec=600)
+
+        self._pi_config_dir = ""
+        if self._is_deepseek_pi:
+            model_str = str(self.custom_model or self.model_name or "deepseek/deepseek-flash")
+            model_id = model_str.split("/", 1)[1] if "/" in model_str else model_str
+            models_cfg = pi_deepseek_models_json(model_id)
+            cfg_dir = f"{REMOTE_SRC}/pi-config"
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+                json.dump({"providers": {"deepseek": {**models_cfg["providers"]["deepseek"], "models": [{**models_cfg["providers"]["deepseek"]["models"][0], "id": model_id}]}}}, fh)
+                tmp_cfg = fh.name
+            try:
+                await self.exec_as_root(environment, command=f"mkdir -p {cfg_dir}")
+                await environment.upload_file(tmp_cfg, f"{cfg_dir}/models.json")
+            finally:
+                os.unlink(tmp_cfg)
+            await self.exec_as_root(environment, command=f"chmod -R a+rwX {cfg_dir}")
+            self._pi_config_dir = cfg_dir
+
+    @property
+    def _is_deepseek_pi(self) -> bool:
+        return self.subharness == "pi" and (
+            "deepseek" in str(self.custom_model or self.model_name or "").lower() or bool(os.environ.get("DEEPSEEK_API_KEY"))
+        )
 
     async def run(self, instruction: str, environment, context: AgentContext) -> None:
         spec = build_bootstrap_spec(
             instruction=instruction,
-            model_name=self.custom_model or self.model_name,
+            model_name=normalize_subharness_model(self.subharness, self.custom_model or self.model_name or ""),
             kwargs={
                 "organization": self.org,
                 "subharness": self.subharness,
@@ -128,6 +162,11 @@ class SelforgAgent(BaseInstalledAgent):
         for key, val in (getattr(self, "_resolved_env_vars", {}) or {}).items():
             if isinstance(val, str):
                 env[key] = val
+        if self.subharness in ("claude", "claude-code"):
+            env["IS_SANDBOX"] = "1"
+        if self._pi_config_dir:
+            env["PI_CODING_AGENT_DIR"] = self._pi_config_dir
+            env["PI_SKIP_VERSION_CHECK"] = "1"
         for key in _AUTH_ENV_KEYS:
             if key not in env and os.environ.get(key):
                 env[key] = os.environ[key]
