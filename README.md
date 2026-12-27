@@ -91,6 +91,8 @@ python3 -m selforg export runs/my-run
 
 ## Harbor 集成（`evals/harbor/`）
 
+> 完整复现说明（预烘焙镜像与只读运行时挂载两种方案、DeepSeek Pi/Claude 实验命令、Commit0 污染审计与评分口径）见 **[docs/REPRODUCING.md](docs/REPRODUCING.md)**。
+
 评测适配代码放在独立的 `evals/` 目录，不进入核心包，不要求 `selforg` 安装 Harbor。
 
 - `SelforgAgent`（`evals.harbor.agent:SelforgAgent`）：Harbor 的 `BaseInstalledAgent`。把本地 `selforg/` 包上传进任务沙箱（`/opt/selforg-meta`），运行 `MetaRunner` 后：
