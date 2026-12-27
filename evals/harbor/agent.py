@@ -55,6 +55,7 @@ class SelforgAgent(BaseInstalledAgent):
         self.thinking = kwargs.pop("thinking", "off")
         self.extra_instructions = kwargs.pop("extra_instructions", "")
         self.custom_model = kwargs.pop("model", None)
+        self.runtime_mount_dir = (kwargs.pop("runtime_mount_dir", "") or "").rstrip("/")
         self._pi_config_dir = ""
         super().__init__(logs_dir, *args, **kwargs)
 
@@ -73,7 +74,7 @@ class SelforgAgent(BaseInstalledAgent):
         await environment.upload_file(bootstrap_py, f"{REMOTE_SRC}/bootstrap.py")
         await self.exec_as_root(environment, command=f"chmod -R a+rX {REMOTE_SRC}")
 
-        if self.install_subharness and self.subharness in _CLI_INSTALL and not self.subharness_executable:
+        if self.install_subharness and self.subharness in _CLI_INSTALL and not self.subharness_executable and not self.runtime_mount_dir:
             bin_name, _ = _CLI_INSTALL[self.subharness]
             node_bootstrap = (
                 "set -eo pipefail; "
@@ -166,6 +167,8 @@ class SelforgAgent(BaseInstalledAgent):
         for key, val in (getattr(self, "_resolved_env_vars", {}) or {}).items():
             if isinstance(val, str):
                 env[key] = val
+        if self.runtime_mount_dir:
+            env["PATH"] = f"{self.runtime_mount_dir}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         if self.subharness in ("claude", "claude-code"):
             env["IS_SANDBOX"] = "1"
         if self._pi_config_dir:

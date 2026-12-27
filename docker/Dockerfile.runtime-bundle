@@ -1,0 +1,21 @@
+# Self-contained toolchain image for Docker `type: image` volume mounting.
+# Everything lives under /opt/selforg-runtime so Harbor can mount just that subdirectory:
+#   {"type":"image","source":"...","target":"/opt/selforg-runtime","read_only":true,
+#    "image":{"subpath":"opt/selforg-runtime"}}
+FROM python:3.12-slim
+
+ARG NODE_DIST_BASE=https://cdn.npmmirror.com/binaries/node/v22.14.0
+ARG NODE_VERSION=22.14.0
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG PI_VERSION=0.73.1
+ARG CLAUDE_VERSION=2.1.358
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates     && rm -rf /var/lib/apt/lists/*
+
+RUN set -e;     ARCH=$(uname -m); case "$ARCH" in x86_64) NA=x64;; aarch64) NA=arm64;; *) exit 1;; esac;     mkdir -p /opt/selforg-runtime;     curl -fsSL "${NODE_DIST_BASE%/}/node-v${NODE_VERSION}-linux-${NA}.tar.gz"       | tar -xz -C /opt/selforg-runtime --strip-components=1
+
+ENV PATH=/opt/selforg-runtime/bin:$PATH
+
+RUN npm install -g --prefix=/opt/selforg-runtime --registry="${NPM_REGISTRY}"     "@mariozechner/pi-coding-agent@${PI_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_VERSION}"     && npm cache clean --force
+
+WORKDIR /opt/selforg-runtime

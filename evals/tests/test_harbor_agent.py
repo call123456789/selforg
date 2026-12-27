@@ -143,6 +143,38 @@ class InstallBranchTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(exec_envs[-1].get("IS_SANDBOX") if sub == "claude" else "1", "1")
 
 
+class RuntimeMountTests(unittest.IsolatedAsyncioTestCase):
+    async def test_runtime_mount_skips_install_and_sets_path(self):
+        from harbor.models.job.config import JobConfig
+        from evals.harbor.runner import build_job_config
+        cfg = build_job_config(
+            paths=["/tmp/t"], agents=[{"name": "nop"}], environment="docker", n_concurrent=1,
+            job_name="m", jobs_dir="/tmp/j",
+            environment_mounts=[{
+                "type": "image", "source": "myreg/runtime-bundle:v1",
+                "target": "/opt/selforg-runtime", "read_only": True,
+                "image": {"subpath": "opt/selforg-runtime"},
+            }],
+        )
+        parsed = JobConfig.model_validate(cfg)
+        self.assertEqual(parsed.environment.mounts[0]["target"], "/opt/selforg-runtime")
+
+        for sub in ("pi", "claude"):
+            with tempfile.TemporaryDirectory() as tmp:
+                agent = SelforgAgent(
+                    logs_dir=Path(tmp), subharness=sub, install_subharness=False,
+                    runtime_mount_dir="/opt/selforg-runtime", model="deepseek-flash",
+                )
+                env = FakeEnvironment()
+                await agent.install(env)
+                self.assertFalse(any("npm install" in c[0] for c in env.exec_calls), env.exec_calls)
+                ctx = AgentContext()
+                await agent.run("solve", env, ctx)
+                envs = [e for _, e in env.exec_calls if e and "PATH" in e]
+                self.assertTrue(envs)
+                self.assertTrue(envs[-1]["PATH"].startswith("/opt/selforg-runtime/bin:"))
+
+
 class HarborDockerSelforgE2ETests(unittest.TestCase):
     def _write_task(self, base: Path, fake_code: str) -> Path:
         task = base / "task"

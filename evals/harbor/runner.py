@@ -85,7 +85,8 @@ def build_job_config(*, paths: list[str] | None = None, datasets: list[str] | No
                      n_concurrent: int = 2, job_name: str, jobs_dir: str,
                      override_memory_mb: int | None = None,
                      override_cpus: float | None = None,
-                     verifier_env: dict[str, str] | None = None) -> dict[str, Any]:
+                     verifier_env: dict[str, str] | None = None,
+                     environment_mounts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     task_entries = [{"path": str(Path(p).resolve())} for p in (paths or [])]
     dataset_entries = []
     for d in datasets or []:
@@ -113,6 +114,8 @@ def build_job_config(*, paths: list[str] | None = None, datasets: list[str] | No
         cfg["environment"]["override_cpus"] = override_cpus
     if verifier_env:
         cfg["verifier"] = {"env": dict(verifier_env)}
+    if environment_mounts:
+        cfg["environment"]["mounts"] = list(environment_mounts)
     return cfg
 
 
