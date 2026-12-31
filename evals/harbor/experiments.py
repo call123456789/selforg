@@ -98,20 +98,30 @@ def build_child_env(base_env: dict[str, str], env_file: Path | str | None,
 def run_experiments(*, task_paths: list[str], subharnesses: list[str], modes: list[str],
                     env_name: str = "docker", n_concurrent: int = 2,
                     max_seconds: int = 1800, max_tokens: int = 40_000_000,
+                    max_agents: int = 5, grade_workspace: bool = False,
                     jobs_dir: Path = Path("runs/repro-harbor"), prefix: str = "repro",
                     verifier_mode: str = "auto", install_subharness: bool = False,
                     model_overrides: dict[str, str] | None = None,
                     env_file: Path | str | None = None, dry_run: bool = False,
                     runtime_bundle_image: str = "", runtime_mount_dir: str = "/opt/selforg-runtime") -> dict[str, Any]:
     vmode = resolve_verifier_mode(verifier_mode, task_paths)
+    if grade_workspace and vmode != "commit0":
+        raise ValueError("Workspace grading requires the Commit0 verifier")
+    if max_agents < 1:
+        raise ValueError("max_agents must be positive")
     model_overrides = model_overrides or {}
     runs_plan: list[dict[str, Any]] = []
     for sub in subharnesses:
         for mode in modes:
             spec = subharness_defaults(sub, install_subharness)
+            # Pi disables discovery in evaluation containers. Load just the
+            # bundled team status extension explicitly for Hybrid.
+            if sub == "pi" and mode == "hybrid":
+                spec["backend_options"] = {"hybrid_status": True}
             spec["model"] = model_overrides.get(sub, spec.get("model", ""))
             spec.update({
                 "organization": mode,
+                "max_agents": 1 if mode == "single" else max_agents,
                 "workspace_dir": "/app",
                 "max_seconds": max_seconds,
                 "max_tokens": max_tokens,
@@ -132,7 +142,7 @@ def run_experiments(*, task_paths: list[str], subharnesses: list[str], modes: li
                 }]
             verifier_env = default_uv_mirror_env() if vmode == "task" else None
             if vmode == "commit0":
-                verifier_env = {"GRADING_SOURCE": "live" if mode == "single" else "submitted"}
+                verifier_env = {"GRADING_SOURCE": "live" if grade_workspace or mode == "single" else "submitted"}
             cfg = build_job_config(
                 paths=task_paths, agents=[agent], environment=env_name,
                 n_concurrent=n_concurrent, job_name=job_name,
@@ -221,6 +231,9 @@ def main(argv=None) -> int:
     r.add_argument("--env-name", default="docker")
     r.add_argument("--n-concurrent", type=int, default=2)
     r.add_argument("--max-seconds", type=int, default=1800)
+    r.add_argument("--max-agents", type=int, default=5, help="Team capacity including the initial agent")
+    r.add_argument("--grade-workspace", action="store_true",
+                   help="Grade the final workspace for all Commit0 modes, including unsubmitted work")
     r.add_argument("--max-tokens", type=int, default=40_000_000)
     r.add_argument("--jobs-dir", type=Path, default=Path("runs/repro-harbor"))
     r.add_argument("--prefix", default="repro")
@@ -267,6 +280,7 @@ def main(argv=None) -> int:
         modes=[x for x in args.modes.split(",") if x],
         env_name=args.env_name, n_concurrent=args.n_concurrent,
         max_seconds=args.max_seconds, max_tokens=args.max_tokens,
+        max_agents=args.max_agents, grade_workspace=args.grade_workspace,
         jobs_dir=args.jobs_dir, prefix=args.prefix,
         verifier_mode=args.verifier_mode, install_subharness=args.install_subharness,
         model_overrides=overrides, env_file=args.env_file, dry_run=args.dry_run,

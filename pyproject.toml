@@ -17,4 +17,4 @@ selforg = "selforg.cli:main"
 include = ["selforg*"]
 
 [tool.setuptools.package-data]
-selforg = ["skills/*/SKILL.md", "skills/organization/*/SKILL.md"]
+selforg = ["skills/*/SKILL.md", "skills/organization/*/*.md", "subharness/team_status.ts"]

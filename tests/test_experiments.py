@@ -46,6 +46,28 @@ class ExperimentsHelperTests(unittest.TestCase):
             self.assertEqual(resolve_verifier_mode("auto", [str(base / "commit0-duo")]), "commit0")
             self.assertEqual(resolve_verifier_mode("auto", [str(base / "polyglot-c-py")]), "task")
 
+    def test_workspace_matrix_and_pi_status_are_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for live in (False, True):
+                summary = run_experiments(
+                    task_paths=[str(base / "commit0-duo")], subharnesses=["pi", "claude"],
+                    modes=["single", "centralized", "decentralized", "hybrid"],
+                    jobs_dir=base / "jobs", dry_run=True, grade_workspace=live,
+                )
+                for job in summary["jobs"]:
+                    cfg = json.loads(Path(job["config"]).read_text())
+                    kw = cfg["agents"][0]["kwargs"]
+                    single = kw["organization"] == "single"
+                    self.assertEqual(kw["max_agents"], 1 if single else 5)
+                    expected = kw["subharness"] == "pi" and kw["organization"] == "hybrid"
+                    self.assertEqual(kw.get("backend_options", {}).get("hybrid_status", False), expected)
+                    self.assertEqual(cfg["verifier"]["env"]["GRADING_SOURCE"],
+                                     "live" if live or single else "submitted")
+            with self.assertRaises(ValueError):
+                run_experiments(task_paths=["task"], subharnesses=["pi"], modes=["hybrid"],
+                                verifier_mode="task", dry_run=True, grade_workspace=True)
+
     def test_runtime_bundle_image_mounts_in_dry_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

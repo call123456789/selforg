@@ -69,6 +69,7 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         calls = []
 
         async def script(h, spec, on_event):
+            self.assertEqual(spec.append_log, bool(calls))
             calls.append(spec.prompt)
             if len(calls) == 1:
                 on_event(usage_ev(1000, 50, 0.01))
@@ -269,6 +270,47 @@ class MetaRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("selforg.coord_cli", cli_prompt)
         self.assertIn("SELFORG_AGENT_ID=agent-2", cli_prompt)
         self.assertEqual(runner.mcp_servers_for("agent-2", PiSubHarness()), {})
+
+    async def test_hybrid_guide_follows_invitation_and_shared_deadline(self):
+        calls = {}
+
+        async def script(h, spec, on_event):
+            calls[spec.agent_id] = spec
+            return ok_result(spec)
+
+        backend = InMemoryStateBackend()
+        runner = MetaRunner(self.base / "hybrid", backend, {
+            "goal": "combine outputs", "organization": "hybrid",
+            "subharness": "fake", "shared_workspace": False,
+        }, subharness_factory=lambda kind: FakeHarness(script, capabilities={"mcp"}))
+        runner.prepare()
+        Board(backend, "agent-1").spawn("scope", "independent", "Check component B")
+        await runner.run()
+        initial, invited = calls["agent-1"], calls["agent-2"]
+        self.assertIn("Find work that can begin now", initial.prompt)
+        self.assertNotIn("Find work that can begin now", invited.prompt)
+        self.assertIn("invited peer", invited.prompt)
+        self.assertIn("Check component B", invited.prompt)
+        self.assertIn("private to you", invited.prompt)
+        deadline = initial.env["SELFORG_TEAM_DEADLINE"]
+        self.assertEqual(invited.env["SELFORG_TEAM_DEADLINE"], deadline)
+        self.assertEqual(invited.mcp_servers["board"]["env"]["SELFORG_TEAM_DEADLINE"], deadline)
+
+    def test_pi_status_does_not_enable_discovery_or_override_user_extensions(self):
+        from selforg.subharness import SubAgentSpec
+        spec = SubAgentSpec("agent-1", "goal", self.base)
+        pi = PiSubHarness(no_extensions=True, extensions=["user.ts"])
+        self.assertNotIn("team_status.ts", " ".join(pi.build_argv(spec)))
+        spec.env["SELFORG_TEAM_DEADLINE"] = "1000"
+        self.assertNotIn("team_status.ts", " ".join(pi.build_argv(spec)))
+        spec.backend_options["hybrid_status"] = True
+        argv = pi.build_argv(spec)
+        self.assertIn("--no-extensions", argv)
+        self.assertIn("user.ts", argv)
+        self.assertEqual(sum(arg.endswith("team_status.ts") for arg in argv), 1)
+        self.assertTrue(next(Path(a) for a in argv if a.endswith("team_status.ts")).is_file())
+        spec.backend_options["hybrid_status"] = False
+        self.assertNotIn("team_status.ts", " ".join(PiSubHarness().build_argv(spec)))
 
 
 if __name__ == "__main__":

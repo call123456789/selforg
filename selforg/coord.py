@@ -7,6 +7,7 @@ never inferred from free-form model arguments alone.
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from .organization import MODES
@@ -14,11 +15,12 @@ from .state_port import SQLiteStateBackend, StateBackend
 from .store import Conflict
 
 
-def read_organization_skill(mode: str) -> tuple[str, str]:
+def read_organization_skill(mode: str, *, invited: bool = False) -> tuple[str, str]:
     if mode not in MODES:
         raise Conflict(f"Unknown organization mode {mode!r}; expected one of {sorted(MODES)}")
     base = (Path(__file__).resolve().parent / "skills" / "organization").resolve()
-    skill_file = (base / mode / "SKILL.md").resolve()
+    filename = "peer.md" if mode == "hybrid" and invited else "SKILL.md"
+    skill_file = (base / mode / filename).resolve()
     if not skill_file.is_relative_to(base) or not skill_file.is_file():
         raise Conflict(f"Skill file for organization mode {mode!r} is missing")
     return str(skill_file), skill_file.read_text(encoding="utf-8")
@@ -50,11 +52,16 @@ class Board:
     def preflight(self, mode=None, lease_seconds=7200):
         snap = self.backend.snapshot(self.agent)
         mode = mode or snap.get("organization", {}).get("mode") or "hybrid"
-        skill_path, skill_text = read_organization_skill(mode)
+        me = next((a for a in snap["agents"] if a["id"] == self.agent), {})
+        invited = bool(me.get("parent_id") and snap.get("organization", {}).get("mode") == "hybrid")
+        skill_path, skill_text = read_organization_skill(mode, invited=invited)
         self.backend.log(self.agent, "skill_read", {"mode": mode, "path": skill_path, "chars": len(skill_text)})
-        task = next((t for t in snap["tasks"] if t.get("claimable")), None)
+        # An invitation is scoped. A direct brief is sufficient without taking
+        # the goal or another peer's work. Explicit claims are still available.
+        task = next((t for t in snap["tasks"] if t.get("claimable")
+                     and (not invited or t["id"] == me.get("task_id"))), None)
         claimed = None
-        if task:
+        if task and not snap["mine"]:
             self.backend.activate_skill(self.agent, task["kind"])
             claimed = self.backend.claim(self.agent, task["id"], lease_seconds=lease_seconds)
         return {"skill_path": skill_path, "mode": mode, "skill": skill_text[:16000],
@@ -65,9 +72,25 @@ class Board:
         return {"status": snap["status"], "goal": snap["goal"], "tasks": snap["tasks"],
                 "mine": snap["mine"], "messages": snap["messages"]}
 
-    def list_tasks(self, all_tasks=False):
+    def list_tasks(self, all_tasks=False, *, brief=False):
         snap = self.backend.snapshot(self.agent)
         tasks = snap["tasks"] if all_tasks else [t for t in snap["tasks"] if t["status"] not in {"done", "cancelled"}]
+        if brief:
+            def fields(row, keys):
+                return {k: row.get(k) for k in keys}
+            result = {
+                "goal": fields(snap["goal"], ("id", "status")),
+                "tasks": [fields(t, ("id", "status", "owner", "lease", "claimable"))
+                          | {"title": t.get("title", "")[:100]} for t in tasks],
+                "agents": [fields(a, ("id", "status", "parent_id", "task_id"))
+                           | {"brief": (a.get("brief") or "")[:150]} for a in snap["agents"]],
+                "mine": [t["id"] for t in snap["mine"]],
+                "capacity": snap["capacity"], "unread": len(snap["messages"]),
+            }
+            deadline = os.environ.get("SELFORG_TEAM_DEADLINE")
+            if deadline:
+                result["seconds_remaining"] = max(0, round(float(deadline) - time.monotonic()))
+            return result
         return {"goal": snap["goal"], "tasks": tasks, "mine": snap["mine"],
                 "agents": snap["agents"], "capacity": snap["capacity"]}
 

@@ -42,6 +42,28 @@ Harbor Trial (本地 Docker 或云端 Daytona/E2B 容器)
 
 `team` 模式已在早期移除，不属于当前有效模式（`organization.MODES` 只含以上四种）。
 
+### Hybrid 如何调整分工
+
+初始成员会读到[组织指南](selforg/skills/organization/hybrid/SKILL.md)，受邀成员会读到[协作指南](selforg/skills/organization/hybrid/peer.md)和实际邀请内容。两份指南沿用历史 v1.7 中关于独立交付、共享依赖、限时验证和交接的建议。模型自行决定是否邀请同伴、如何分工及何时调整。指南不绑定特定题目或库。
+
+直接邀请的同伴可以按 brief 工作。调用 `preflight` 时，它不会自动认领无关任务。带任务 ID 的受邀者只会自动认领分配给自己的就绪任务。显式 `claim` 始终遵循原有的任务板规则。
+
+在运行中的智能体环境里，`python3 -m selforg.coord_cli list --brief` 或 MCP 的 `list_tasks(brief=true)` 可查询剩余时间、成员、分工、可用名额及未读消息数。Pi 的随附扩展每隔至少 30 秒在下一次工具结果中附上简短状态。它不会重写命令或自动把测试切到后台。在 `[run]` 设置 `backend_options = { hybrid_status = false }` 可以关闭提示。禁止自动发现扩展时可单独开启 `hybrid_status = true`。
+
+### 复现工作区评分配置
+
+以下命令适用于已准备好任务和 Pi 运行环境的 Harbor 实验。矩阵脚本的多人模式默认最多 5 人，含初始成员。Single 只有 1 人。Pi 的 Hybrid 组会显式加载随附的状态提示。
+
+```bash
+python3 -m evals.harbor.experiments run \
+  --task-path runs/commit0-tasks/commit0-duo \
+  --subharness pi --modes single,centralized,decentralized,hybrid \
+  --max-agents 5 --max-seconds 1800 --max-tokens 0 \
+  --verifier-mode commit0 --grade-workspace --dry-run
+```
+
+`--dry-run` 仅生成配置。删去该选项后才会调用模型。`--grade-workspace` 让所有模式按最终工作区评分，即使未提交也计算成绩。不传该选项时，Commit0 多人组沿用提交快照评分。工作区得分与是否自然结束应分别记录。
+
 ## 配置与本地运行
 
 配置为 TOML，**只接受 `[run]` 和 `[backend]` 两个顶层表**，未知字段直接报错：

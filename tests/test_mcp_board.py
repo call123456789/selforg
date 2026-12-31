@@ -41,6 +41,14 @@ class McpProtocolTests(unittest.TestCase):
         for tool in listed:
             self.assertEqual(tool["inputSchema"]["type"], "object")
 
+    def test_compact_task_list_is_available_via_mcp(self):
+        self.board.create_task("k", "module", "long description", "ok")
+        response = self.rpc("tools/call", {"name": "list_tasks", "arguments": {"brief": True}})
+        result = response["result"]["structuredContent"]
+        self.assertEqual(result["tasks"][0]["title"], "module")
+        self.assertNotIn("description", result["tasks"][0])
+        self.assertEqual(result["unread"], 0)
+
     def test_tools_call_success_and_error_feedback(self):
         created = self.rpc("tools/call", {"name": "create_task", "arguments": {
             "key": "m1", "title": "part", "description": "d", "acceptance": "a"}})

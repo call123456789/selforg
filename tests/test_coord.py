@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from selforg.coord import Board
 from selforg.coord_cli import main
@@ -51,6 +52,45 @@ class BoardContractMixin:
     def test_preflight_rejects_path_traversal_mode(self):
         with self.assertRaises(Conflict):
             self.board.preflight(mode="../../cli")
+
+    def test_direct_invitation_does_not_claim_unrelated_task(self):
+        entry = self.board.create_task("root", "integrate", "shared", "ok")
+        peer = self.board.spawn("parallel", "own an output", "check a separate component")
+        invited = Board(self.backend, peer["id"])
+        result = invited.preflight()
+        self.assertEqual(Path(result["skill_path"]).name, "peer.md")
+        self.assertIn("invited peer", result["skill"])
+        self.assertIsNone(result["task"])
+        self.assertIsNone(result["claimable_before"])
+        self.assertTrue(self.board.get_task(entry["id"])["claimable"])
+        # Explicit choice is still available to a peer.
+        self.assertEqual(invited.claim(entry["id"])["owner"], peer["id"])
+
+    def test_invitee_claims_assigned_task_only_and_can_reread_guide(self):
+        other = self.board.create_task("first", "other", "not assigned", "ok")
+        own = self.board.create_task("second", "mine", "assigned", "ok")
+        peer = self.board.spawn("parallel", "scope", "own second", task_id=own["id"])
+        invited = Board(self.backend, peer["id"])
+        self.assertEqual(invited.preflight()["task"]["id"], own["id"])
+        self.assertIsNone(invited.preflight()["task"])
+        self.assertTrue(self.board.get_task(other["id"])["claimable"])
+        self.assertEqual(self.board.preflight()["task"]["id"], other["id"])
+
+    def test_brief_view_is_read_only_and_preserves_unread_messages(self):
+        entry = self.board.create_task("root", "integrate", "private details", "ok")
+        self.board.claim(entry["id"])
+        peer = self.board.spawn("parallel", "own an output", "x" * 220)
+        Board(self.backend, peer["id"]).send("agent-1", "check this")
+        with patch.dict(os.environ, SELFORG_TEAM_DEADLINE=str(time.monotonic() - 1)):
+            brief = self.board.list_tasks(brief=True)
+        self.assertEqual(brief["seconds_remaining"], 0)
+        self.assertEqual(brief["unread"], 1)
+        self.assertEqual(brief["mine"], [entry["id"]])
+        self.assertEqual(brief["tasks"][0]["owner"], "agent-1")
+        self.assertNotIn("description", brief["tasks"][0])
+        self.assertLess(len(brief["agents"][1]["brief"]), 220)
+        self.assertEqual(len(self.board.messages()["messages"]), 1)
+        self.assertEqual(self.board.list_tasks()["tasks"][0]["description"], "private details")
 
     def test_task_lifecycle_and_goal_delivery(self):
         task = self.board.create_task("t1", "title", "desc", "accept", kind="execute")

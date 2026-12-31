@@ -40,6 +40,7 @@ def build_parser():
 
     p = sub.add_parser("list")
     p.add_argument("--all", action="store_true")
+    p.add_argument("--brief", action="store_true", help="Show compact ownership, time and message counts")
 
     p = sub.add_parser("get")
     p.add_argument("--task", required=True)
@@ -117,7 +118,7 @@ def run_command(board: Board, args) -> dict:
     if cmd == "status":
         return board.status()
     if cmd == "list":
-        return board.list_tasks(all_tasks=args.all)
+        return board.list_tasks(all_tasks=args.all, brief=args.brief)
     if cmd == "get":
         return board.get_task(args.task)
     if cmd == "activate":

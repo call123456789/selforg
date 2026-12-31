@@ -4,6 +4,7 @@ Pi has no native MCP flag; coordination tools are provided via Bash CLI or a Pi 
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from .base import SubAgentEvent, SubAgentSpec, SubHarness, text_of
@@ -38,6 +39,8 @@ class PiSubHarness(SubHarness):
             argv += ["--skill", str(skill)]
         for ext in opts.get("extensions") or []:
             argv += ["--extension", str(ext)]
+        if spec.env.get("SELFORG_TEAM_DEADLINE") and opts.get("hybrid_status", not opts.get("no_extensions")):
+            argv += ["--extension", str(Path(__file__).with_name("team_status.ts"))]
         return argv + self.extra_args + [spec.prompt]
 
     def handle_event(self, obj: dict[str, Any], state: dict[str, Any]) -> list[SubAgentEvent]:

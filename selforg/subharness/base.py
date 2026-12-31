@@ -28,6 +28,7 @@ class SubAgentSpec:
     log_path: Path | str | None = None
     backend_options: dict[str, Any] = field(default_factory=dict)
     inherit_env: bool = True
+    append_log: bool = False
 
 
 @dataclass
@@ -144,6 +145,7 @@ class SubHarness(ABC):
                 self.build_argv(spec), cwd=Path(spec.workspace), env=env,
                 timeout_sec=float(spec.timeout_sec), on_line=on_line,
                 stdin_text=self.stdin_text(spec), log_path=log_path,
+                append_log=spec.append_log,
                 keep_raw_line=lambda line: not self.skip_raw_line(line),
             )
             returncode, stderr_tail, timed_out = outcome.returncode, outcome.stderr_tail, outcome.timed_out

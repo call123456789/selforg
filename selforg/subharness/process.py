@@ -50,7 +50,8 @@ async def _kill_group(proc: asyncio.subprocess.Process) -> None:
 async def run_streaming(argv: list[str], cwd: Path, env: dict[str, str], timeout_sec: float,
                         on_line: Callable[[str], Awaitable[None]],
                         stdin_text: str | None = None, log_path: Path | None = None,
-                        max_stderr: int = 65536, keep_raw_line=None) -> ProcessOutcome:
+                        max_stderr: int = 65536, keep_raw_line=None,
+                        append_log: bool = False) -> ProcessOutcome:
     cwd.mkdir(parents=True, exist_ok=True)
     proc = await asyncio.create_subprocess_exec(
         *argv, cwd=str(cwd), env=env,
@@ -65,7 +66,7 @@ async def run_streaming(argv: list[str], cwd: Path, env: dict[str, str], timeout
     timed_out = False
     try:
         if log_path is not None:
-            log_file = log_path.open("w", encoding="utf-8")
+            log_file = log_path.open("a" if append_log else "w", encoding="utf-8")
         if stdin_text is not None and proc.stdin is not None:
             async def write_stdin() -> None:
                 try:

@@ -108,9 +108,15 @@ class MetaRunner:
                 lines.append(f"Your work brief: {agent_row['brief']}")
             if agent_row.get("parent_id"):
                 lines.append(f"You were spawned by {agent_row['parent_id']}.")
-            org_skill = _skill_text(self.mode)
+            if self.mode == "hybrid":
+                path, org_skill = read_organization_skill(self.mode, invited=bool(agent_row.get("parent_id")))
+                self.backend.log(agent_id, "guide_loaded", {"file": Path(path).name, "chars": len(org_skill)})
+                lines.append("Workspace: " + ("shared with peers." if self.shared_workspace else "private to you."))
+            else:
+                org_skill = _skill_text(self.mode)
             if org_skill:
-                lines += ["", "Organization rules and runbook:", org_skill]
+                heading = "Organization guidance:" if self.mode == "hybrid" else "Organization rules and runbook:"
+                lines += ["", heading, org_skill]
 
         harness = self.subharness_factory(self.kind)
         if self.mode != "single":
@@ -225,6 +231,12 @@ class MetaRunner:
             log_path=self.run_dir / f"subharness-{agent_id}.jsonl",
             backend_options=dict(self.config.get("backend_options") or {}),
         )
+        if self.mode == "hybrid":
+            spec.prompt += f"\nShared time remaining at launch: {round(remaining)} seconds."
+            spec.env["SELFORG_TEAM_DEADLINE"] = str(deadline)
+            spec.env["SELFORG_PYTHON"] = sys.executable
+            if "board" in spec.mcp_servers:
+                spec.mcp_servers["board"]["env"]["SELFORG_TEAM_DEADLINE"] = str(deadline)
         self.backend.agent_state(agent_id, "running")
         self.started.add(agent_id)
 
@@ -237,7 +249,7 @@ class MetaRunner:
                 self.usage_cursor[agent_id] = {"input_tokens": 0.0, "output_tokens": 0.0, "cost_usd": 0.0}
                 attempt_no[0] = attempt
                 cur_spec = spec if attempt == 1 else replace(
-                    spec, session_id=None,
+                    spec, session_id=None, append_log=True,
                     prompt=spec.prompt + (
                         "\n\n[Recovery notice: your previous process exited with an error before finishing. "
                         "Files already written are still in your workspace/board; inspect current state first "

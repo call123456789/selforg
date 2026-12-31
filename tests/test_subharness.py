@@ -214,6 +214,18 @@ class EventAndRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(res.cost_usd, 0.03)
         self.assertEqual(self.stdin_file.read_text(encoding="utf-8"), "")
 
+    async def test_retry_keeps_previous_events_but_new_run_starts_fresh(self):
+        h = self.harness_for("pi", "pi")
+        spec = self.spec()
+        log = Path(spec.log_path)
+        await h.run(spec)
+        first = log.read_bytes()
+        self.assertTrue(first)
+        await h.run(self.spec(append_log=True))
+        self.assertEqual(log.read_bytes(), first + first)
+        await h.run(spec)
+        self.assertEqual(log.read_bytes(), first)
+
     async def test_kimi_end_to_end_wire_usage_and_mcp(self):
         h = self.harness_for("kimi", "kimi")
         spec = self.spec(model="kimi-k3", mcp_servers={"board": {"command": "python3", "args": ["c.py"]}})
